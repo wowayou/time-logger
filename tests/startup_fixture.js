@@ -3,6 +3,7 @@
 // Only failed tests collect terminal DOM flags; never read storage, page text,
 // response bodies, headers, full URLs or exception messages.
 import { test as base, expect } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 
 export { expect };
 const MAX_PAGES = 4;
@@ -118,9 +119,12 @@ export const test = base.extend({
       await use();
     } finally {
       try {
-        if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach('startup-evidence', {
-          body: JSON.stringify(await observer.snapshot(), null, 2), contentType: 'application/json'
-        });
+        if (testInfo.status !== testInfo.expectedStatus) {
+          // The line reporter does not retain in-memory attachments on disk.
+          const body = JSON.stringify(await observer.snapshot(), null, 2);
+          await writeFile(testInfo.outputPath('startup-evidence.json'), body);
+          await testInfo.attach('startup-evidence', { body, contentType: 'application/json' });
+        }
       } finally { observer.dispose(); }
     }
   }, { auto: true, timeout: 5000 }]

@@ -9,7 +9,7 @@
 //   本周（w=5，已历周一到周三）主线 210×3 = 630min → 10h30min
 //   上周（w=4）主线 180×5 = 900min → 15h
 //   五月（w=0、w=1 两周都在 5 月）60×5 + 90×5 = 750min → 12h30min
-import { expect, test } from '@playwright/test';
+import { expect, test } from './startup_fixture.js';
 import { boot, openBackupMenu } from './ui_fixture.js';
 
 const WED_NOW = '2026-06-24T14:00:00';

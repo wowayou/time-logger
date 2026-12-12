@@ -38,6 +38,8 @@ npm run test:ui                        # 响应式 UI smoke（Playwright）
 git diff --check                       # 行尾空白 / 冲突标记
 ```
 
+Linux 或 WSL（Windows 的 Linux 子系统）上，若宿主网络频繁变化导致 Chromium 启动中断，可手动执行 `python3 scripts/test_ui_isolated.py`。它在独立的临时网络中运行同一套 `npm run test:ui`，仅使用本机资源，关闭重试，总时限 30 分钟，报告写到 `test-results/isolated/report.json`。可追加测试文件路径做定向排查。需已装测试依赖和浏览器，系统提供 `unshare`、`ip` 并允许普通用户创建用户及网络命名空间。由普通用户运行，不用 sudo。隔离不可用时会报错退出，常规测试命令仍可独立使用。见 [P41](docs/postmortems.md#p41--网络地址变化打断本地-chromium-模块加载2026-12-13)。
+
 改了统计或日边界，务必在 `scripts/confirm_logic_smoke.py` 补用例；改了布局或 sheet，务必在 `tests/` 补 UI smoke。真机相关的行为（iOS 键盘、visualViewport、PWA 更新）无法在 headless 稳定复现，按下面的「本地真机调试」手验，并在 `docs/postmortems.md` 记根因与验证方式。
 
 提交/推送前还需：`git status --short` 确认没有真实记录、真实截图、导出的 `timelog-*.json`、Playwright 结果或本机临时文件混入。隐私红线见 `CLAUDE.md`。
