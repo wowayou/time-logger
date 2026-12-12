@@ -7,7 +7,7 @@ import { getLocale, t, tAll } from './i18n.js';
 
 const KEY = 'timelog.v1';
 
-/** @typedef {{ ok: false, reason: 'concurrent' | 'quota' | 'denied', message?: string }} StorageWriteFailure */
+/** @typedef {{ ok: false, reason: 'concurrent' | 'quota' | 'denied' | 'invalid', message?: string }} StorageWriteFailure */
 
 /** Known browser storage failures are actionable; programming errors still throw.
  * @param {any} error
@@ -35,7 +35,7 @@ function readStorageChecked(key) {
   }
 }
 
-/** Preserve the existing missing/invalid JSON fallback, not storage failures.
+/** Rendering tolerates invalid JSON. Checked readers distinguish it from a missing key.
  * @param {string | null} raw @returns {any}
  */
 function parseStoredJson(raw) {
@@ -45,6 +45,20 @@ function parseStoredJson(raw) {
     if (e instanceof SyntaxError) return null;
     throw e;
   }
+}
+
+// 仅缺键允许初始化。已有但读不成对象的原文不能成为写入或完整备份的基线。
+/** @param {string} key @param {(value: any) => boolean} valid
+ * @returns {{ ok: true, value: any, raw: string | null } | StorageWriteFailure}
+ */
+function readObjectChecked(key, valid) {
+  const read = readStorageChecked(key);
+  if (read.ok === false) return read;
+  const value = parseStoredJson(read.raw);
+  if (read.raw !== null && (!value || typeof value !== 'object' || Array.isArray(value) || !valid(value))) {
+    return { ok: false, reason: 'invalid', message: t('storage.invalid') };
+  }
+  return { ok: true, value, raw: read.raw };
 }
 
 export const CONFIG_KEY = 'timelog.config';
@@ -386,9 +400,9 @@ function quotesFromRaw(raw) {
  * @returns {{ ok: true, lib: QuoteLibrary, raw: string | null } | StorageWriteFailure}
  */
 export function loadQuotesSnapshotChecked() {
-  const read = readStorageChecked(QUOTES_KEY);
+  const read = readObjectChecked(QUOTES_KEY, quotes => validateImportData({ entries: [], quotes }).ok);
   if (read.ok === false) return read;
-  return { ok: true, lib: quotesFromRaw(read.raw), raw: read.raw };
+  return { ok: true, lib: normalizeQuotes(read.value), raw: read.raw };
 }
 
 /**
@@ -685,10 +699,13 @@ export function loadConfigSnapshot() {
 
 /** @returns {{ ok: true, config: TagConfig, raw: string } | StorageWriteFailure} */
 export function loadConfigSnapshotChecked() {
-  const read = readStorageChecked(CONFIG_KEY);
+  const read = readObjectChecked(CONFIG_KEY, config =>
+    ['mainline', 'mainlineLongOk'].every(key => config[key] === undefined
+      || (Array.isArray(config[key]) && config[key].every(name => typeof name === 'string')))
+    && (config.chips === undefined || (Array.isArray(config.chips) && config.chips.every(normalizeChip)))
+    && (config.motto === undefined || typeof config.motto === 'string'));
   if (read.ok === false) return read;
-  const raw = read.raw || '';
-  return { ok: true, config: normalizeConfig(parseStoredJson(raw)), raw };
+  return { ok: true, config: normalizeConfig(read.value), raw: read.raw ?? '' };
 }
 
 export function saveConfig(config) {
@@ -714,7 +731,8 @@ export function saveConfig(config) {
  */
 export function saveConfigChecked(config, expectedRaw) {
   try {
-    if ((localStorage.getItem(CONFIG_KEY) || '') !== expectedRaw) return { ok: false, reason: 'concurrent' };
+    const current = localStorage.getItem(CONFIG_KEY);
+    if (current === '' || (current ?? '') !== expectedRaw) return { ok: false, reason: 'concurrent' };
     const saved = saveConfig(config);
     return saved ? { ok: true, raw: JSON.stringify(saved) } : { ok: false, reason: 'quota' };
   } catch (e) {
@@ -977,6 +995,12 @@ export function tagKnownForConfirmation(tag, config = loadConfig()) {
   return bucketForTag(tag, config) !== 'unrecorded';
 }
 
+// 保留旧版本的时间文本与可选字段；坏容器或非记录元素不能拿去渲染或归一化。
+function hasStoredEntries(data) {
+  return Array.isArray(data?.entries) && data.entries.every(entry =>
+    entry && typeof entry.ts === 'string' && (entry.tags === undefined || Array.isArray(entry.tags)));
+}
+
 /**
  * 一次读取同时取得数据对象和与之逐字对应的原始字符串。
  *
@@ -990,23 +1014,20 @@ export function loadSnapshot() {
   let raw = '';
   try {
     raw = localStorage.getItem(KEY) || '';
-    return {
-      data: JSON.parse(raw) || { version: 1, entries: [] },
-      raw
-    };
+    const parsed = JSON.parse(raw);
+    return { data: hasStoredEntries(parsed) ? parsed : { version: 1, entries: [] }, raw };
   } catch {
     return { data: { version: 1, entries: [] }, raw };
   }
 }
 
-/** Strict storage access, existing JSON/model fallback, one data/raw read.
+/** One data/raw read. Only an absent key represents a fresh installation.
  * @returns {{ ok: true, data: any, raw: string } | StorageWriteFailure}
  */
 export function loadSnapshotChecked() {
-  const read = readStorageChecked(KEY);
+  const read = readObjectChecked(KEY, hasStoredEntries);
   if (read.ok === false) return read;
-  const raw = read.raw || '';
-  return { ok: true, data: parseStoredJson(raw) || { version: 1, entries: [] }, raw };
+  return { ok: true, data: read.value ?? { version: 1, entries: [] }, raw: read.raw ?? '' };
 }
 
 export function load() {
@@ -1039,6 +1060,26 @@ export function readFirstUsedDate() {
   } catch {
     return '';
   }
+}
+
+// 完整备份的三个出口共用严格读取，不能把访问失败当作空记录、默认标签或未设置句库。
+export function loadBackupChecked() {
+  const records = loadSnapshotChecked();
+  if (records.ok === false) return records;
+  // 排序工具会过滤无法识别的时间。先按恢复时的同一规则检查，避免输出缺行的文件。
+  if (!validateImportData({ entries: records.data.entries }).ok) {
+    return { ok: false, reason: 'invalid', message: t('storage.invalid') };
+  }
+  const config = loadConfigSnapshotChecked();
+  if (config.ok === false) return config;
+  const quotes = loadQuotesSnapshotChecked();
+  if (quotes.ok === false) return quotes;
+  const date = readStorageChecked(FIRST_USED_DATE_KEY);
+  if (date.ok === false) return date;
+  return {
+    ok: true, data: records.data, config: config.config, quotes: quotes.lib,
+    firstUsedDate: parseDateKey(date.raw) ? date.raw : ''
+  };
 }
 
 // 完整备份带上起始日（v60；v61 起只作诊断），删掉主屏 PWA 重装或换设备后才能接上；
@@ -1132,8 +1173,8 @@ export function readRaw() {
  */
 export function saveChecked(d, expectedRaw) {
   try {
-    const currentRaw = localStorage.getItem(KEY) || '';
-    if (currentRaw !== expectedRaw) return { ok: false, reason: 'concurrent' };
+    const currentRaw = localStorage.getItem(KEY);
+    if (currentRaw === '' || (currentRaw ?? '') !== expectedRaw) return { ok: false, reason: 'concurrent' };
     if (save(d)) return { ok: true, raw: JSON.stringify(d) };
     return { ok: false, reason: 'quota' };
   } catch (e) {
@@ -1291,12 +1332,15 @@ function preflightImportedEntries(current, importedEntries, opts = {}) {
   // 已存在」的记录也逐条摆出来——用户不必凭一个数字猜到底跳过了什么。skipped
   // 计数保留（旧调用方与 toast 文案仍读它），skippedEntries 是同一集合的明细。
   const skippedEntries = [];
+  const skippedIndices = [];
   for (const [importIndex, raw] of (importedEntries || []).entries()) {
     const entry = shiftedEntry(raw, shiftMinutes);
     const sameId = byId.get(entry.id);
     if (sameId) {
-      if (comparableImportEntry(sameId) === comparableImportEntry(entry)) skippedEntries.push(shiftedEntry(entry, 0));
-      else conflicts.push({
+      if (comparableImportEntry(sameId) === comparableImportEntry(entry)) {
+        skippedEntries.push(shiftedEntry(entry, 0));
+        skippedIndices.push(importIndex);
+      } else conflicts.push({
         key: `conflict-${importIndex}-id`,
         index: importIndex,
         type: 'id',
@@ -1329,16 +1373,19 @@ function preflightImportedEntries(current, importedEntries, opts = {}) {
     additions.push(entry);
   }
   const skipped = skippedEntries.length;
+  // 同一份备份在预览期间不变。跳过与冲突以外的行就是新增，不必复制整份历史，
+  // 也不因另一页写入了无关记录而要求重选。
+  const reviewKey = JSON.stringify([shiftMinutes, skippedIndices, conflicts.map(c => [c.key, c.signature])]);
   if (conflicts.length) {
     // 有冲突时也照样把 additions/skippedEntries 报出去：它们不依赖冲突如何解决
     // （非冲突新增就是要加、完全相同就是要跳），预览要在用户还没做决定时就展示。
-    return { ok: false, imported: 0, skipped, additions, skippedEntries, conflicts, resultEntries: currentEntries.map(entry => shiftedEntry(entry, 0)) };
+    return { ok: false, reviewKey, imported: 0, skipped, additions, skippedEntries, conflicts, resultEntries: currentEntries.map(entry => shiftedEntry(entry, 0)) };
   }
   const resultEntries = [...currentEntries.map(entry => shiftedEntry(entry, 0)), ...additions]
     .sort((a, b) => a.ts === b.ts
       ? String(a.id).localeCompare(String(b.id))
       : (a.ts < b.ts ? -1 : 1));
-  return { ok: true, imported: additions.length, skipped, additions, skippedEntries, conflicts: [], resultEntries };
+  return { ok: true, reviewKey, imported: additions.length, skipped, additions, skippedEntries, conflicts: [], resultEntries };
 }
 
 function mergedImportText(localWhat, incomingWhat) {
@@ -1427,6 +1474,9 @@ function applyImportedResolutions(current, importedEntries, opts, basePlan) {
 
 export function mergeImportedEntries(current, importedEntries, opts = {}) {
   const plan = preflightImportedEntries(current, importedEntries, opts);
+  if (opts.reviewKey !== undefined && opts.reviewKey !== plan.reviewKey) {
+    return { ...plan, ok: false, stale: true, resolutionError: t('import.staleResolution') };
+  }
   if (!plan.ok) {
     if (opts.resolutions) return applyImportedResolutions(current, importedEntries, opts, plan);
     return plan;

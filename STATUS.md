@@ -3,7 +3,11 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-11-27，[v1.16.2](https://github.com/wowayou/time-logger/releases/tag/v1.16.2) 已在主站与旧只读站上线（全项目审查修复）。** 运行时来源 `8a764bf`；[主站组装](https://github.com/wowayou/time-logger/actions/runs/46016517056)、[部署镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/46016539812)、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/46016517013) 首轮成功；两站运行时 60/60（各 30）与 tag 逐字节一致，主站六个静态页与源码一致。同日稍早 v1.15.5–v1.16.1 已发布（设计系统 A–D 完成，E 期真机验收待维护者），八版均未做真机。详见 DONE。
+**最新状态：2026-12-13，v1.16.3 为本地候选，尚未发布。** 以主线 `10a25a6` 为基准，修复损坏数据被覆盖、完整备份读取失败仍输出、导入预览变化后沿用旧选择三个问题。隔离网络全量验收通过。宿主环境首轮 3 项超时的证据边界见 OPEN。真机步骤见[验收单](docs/device-acceptance.md)。
+
+**架构复核（2026-12-12）**：`src/` 下 12 个模块的静态导入无环。本轮把关键读取和导入预览核对留在 `storage.js`，`io_actions.js` 只保存已展示的预览标识、处理选择与反馈。建议保留现有架构。若继续改时间分析，优先从 `sheet_controller.js`（3,530 行、对外 62 个方法）拆出分析面板的状态、模型组装和交互。它只用到注入的记录、配置和主视图状态，面板开关、焦点和返回栈可留在原处。拆分时复核周期切换、搜索、复制、关闭返回和离线缓存。本轮未拆文件。
+
+**最近发布：2026-11-27，[v1.16.2](https://github.com/wowayou/time-logger/releases/tag/v1.16.2) 已在主站与旧只读站上线（全项目审查修复）。** 运行时来源 `8a764bf`；[主站组装](https://github.com/wowayou/time-logger/actions/runs/46016517056)、[部署镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/46016539812)、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/46016517013) 首轮成功；两站运行时 60/60（各 30）与 tag 逐字节一致，主站六个静态页与源码一致。同日稍早 v1.15.5–v1.16.1 已发布（设计系统 A–D 完成，E 期真机验收待维护者），八版均未做真机。详见 DONE。
 
 **此前（2026-11-26）**：[v1.15.4](https://github.com/wowayou/time-logger/releases/tag/v1.15.4) 已在主站与旧只读站上线，运行时来源 `931057c`，与 RC1 相同。[镜像组装](https://github.com/wowayou/time-logger/actions/runs/45775171681)、[主站 Pages](https://github.com/wowayou/time-logger-site/actions/runs/45775195635) 成功；主站 30/30 运行时清单项与标签逐字节一致，Chromium 已验版本、SW 接管、断网重开、说明问答与返回。S23 实测见[真机验收单](docs/device-acceptance.md)；[#45](https://github.com/wowayou/time-logger/issues/45) 已回复并关闭。
 
@@ -12,6 +16,12 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.16.3 发布前复核（2026-12-13）**：宿主网络 840 次合成启动复现 1 次模块请求中断。独立临时网络内改变测试地址时 326 次命中 6 次中断，覆盖三种启动场景，网络稳定时 840 次均成功，详见 [P41](docs/postmortems.md#p41--网络地址变化打断本地-chromium-模块加载2026-12-13)。双引擎原生在线、离线、恢复在线通过。隔离定向 32/32，通过人为阻断入口验证行式报告保留脱敏失败记录。隔离全量 **1,473 通过、5 跳过、0 失败、0 重试**（12.7 分钟，WebKit 跳过 4 项原生关闭和 1 项离线句库）。测试前后 111 个文件校验值一致。外层登录终端显式退出触发清屏命令返回 1，已用空命令复现，Playwright 报告和最终状态均为通过。审计、上海/纽约/柏林逻辑检查、类型检查、两站组装单测 34 项及差异格式检查通过。另核对中英窄屏备份报错可见。证据保存在本机 `memory/startup-1213/`。
+
+- **v1.16.3 本地验证（2026-12-12 至 13 日）**：修复前在 v1.16.2 上用合成数据复现 8 项失败。新增 2 项边界检查后，`tests/v1_16_3_data_safety.spec.js` 在 Chromium、WebKit 共 20/20 通过。项目审计、逻辑检查、类型检查与差异格式检查通过。回环环境 Chromium 以 `scripts/check_browser_journey.mjs v1.16.2` 实测带数据更新、离线重开、新增记录后再次断网重载。另在候选版离线下载备份、导入干净的离线上下文，重载后逐项核对记录、标签配置和句库一致。未测真机。
+
+- **v1.15.4（#45 与说明问答）发布前核对**：RC1 双引擎零重试 1355 passed / 5 skipped / 0 failed（12.9 分钟），带数据升级、离线重载通过。S23 安卓独立窗口已验边缘滑回与三键实际按钮；文件选择器退出目标正确，不保证一次返回即退出系统界面。详见[真机验收单](docs/device-acceptance.md)。
 
 - **Web v1.16.2：全项目审查修复（2026-11-27）**：维护者要求「阅读整个项目，找出坏掉的、前后不一致的、低效的、已经不需要的东西，有把握的直接修，其余列出来给我审」；看过清单后要求待审第 1、2 项按建议做，并「推送并打 tag 发布 v1.16.2」。
   - **内容**：见 CLAUDE.md 的 v1.16.2 行（①–⑥）。对外表面：中英隐私政策改了 `timelog.openDate` 的说明与「最后更新」日期；应用文案删 5 个逐字重复的复位文字键（中英对等）。零新增运行时资产、存储键或备份字段。
@@ -133,7 +143,7 @@
 
 ## OPEN
 
-- **v1.15.4（#45 与说明问答）发布前核对**：RC1 双引擎零重试 1355 passed / 5 skipped / 0 failed（12.9 分钟），带数据升级、离线重载通过。S23 安卓独立窗口已验边缘滑回与三键实际按钮；文件选择器退出目标正确，不保证一次返回即退出系统界面。详见[真机验收单](docs/device-acceptance.md)。
+- **v1.16.3 宿主首轮 3 项启动超时未逐次归因**：双引擎零重试 1,470 通过、5 跳过、3 失败（14.7 分钟）。Chromium 的 `ui_smoke.spec.js:101` 和 `v1_8_4_analytics_period.spec.js:38` 在等待时间轴出现时超时，尚未执行布局或时间分析断言。`stress.spec.js:183` 的 5,000 条用例在空数据基线等待 `app-ready` 时超时。12 月 13 日保留原超时和断言，定向零重试 3/3 通过。未定位首轮根因，未判定与历史事件同因。本机证据在 `memory/20261212-data-safety/`。
 
 - **v1.7.5 发布验证尚有缺口（2026-11-13）**：两站已部署且线上运行时、功能已核对；主站实际 artifact 下载遭遇 TLS 握手超时，未重试，独立归档字节验证未完成。已有镜像 41/41、线上 40/40 字节证据，不能冒充该项完成。旧站 `.gitignore` 本轮为 503，未取得 404 证据；其余四个隐藏探测为 404，实际旧站部署包隐藏元数据文件 0。为遵守失败即停，本轮不再下载/部署，也不使用可选旧站文档刷新；旧站候选状态文档与源码发布回执存在已说明差异。证据见 `memory/2026-11-13-v1.7.5-release/` 及 [发布回执](docs/reviews/2026-11-13-v1.7.5-release.md)。
 

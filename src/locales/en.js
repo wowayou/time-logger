@@ -49,6 +49,9 @@ export default {
   // ---- Storage & import validation (storage.js) ----
   'storage.quotaExceeded': '[timelog] Storage is full; this save failed. Export a backup, then delete old data.',
   'storage.denied': 'The browser does not allow access to local storage for this site. Allow this site to save data in your browser settings, then try again.',
+  'storage.invalid': 'The local data format is invalid. The original is intact. Do not clear your browser data.',
+  'io.backupFailed': 'Could not read all data. No backup was created. {reason}',
+  'io.quotesImportInvalid': ' The local library has an invalid format. It was preserved and rotating lines were skipped.',
   'import.errNoEntries': 'Invalid file: missing an entries array.',
   'import.itemAt': 'Item {n}',
   'import.errNotObject': '{at} is not a record object',
@@ -77,7 +80,7 @@ export default {
   'import.errMore': '; and {n} more',
   'import.conflictSameId': 'ID {id} has different content',
   'import.conflictSameTime': 'Imported entry {id} at {ts} conflicts with local entry {localId}',
-  'import.staleResolution': 'Local data or the shift result has changed; please choose how to resolve conflicts again.',
+  'import.staleResolution': 'Local data or the shift result has changed. Review the updated preview and resolve any conflicts again.',
   'import.resolutionConflict': 'The chosen result produced another same-ID or same-time conflict; choose "Keep local" or adjust the shift hours.',
   'import.recomputeConflict': 'The import result hit a new same-ID or same-time conflict when recomputed.',
 

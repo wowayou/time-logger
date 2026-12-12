@@ -102,8 +102,9 @@ v1.6.2 支持回馈、大历史与安全边界的实现见 [历史版本](CHANGE
 - 存储权限拒绝不是配额不足；关键快照用 `load*SnapshotChecked`，对象与 raw 来自同一次读取，严格检查排在源记录/预览/撤销比较**之前**，否则会误报记录不存在或取消撤销。
 - 小字热区与 tooltip 共用 `::before` 会互相覆盖；每个时间轴按钮独立占 44×44px。测试保留正文原生点击、按钮中心与相邻段哨兵，不能靠改点击位置掩盖问题。
 - 编辑关闭时原焦点元素可能已脱离 DOM：按记录 ID 找替代行；Esc 不能先 cancelEdit 再 closeForm（第二次 teardown 会 blur 刚恢复的焦点）。
-- 导入读取失败不得清掉冲突卡或选择；「重新读取并预览」只重算不写入。
-- 历史启动超时仍未定位：`tests/startup_fixture.js` 只做被动取证（不改 rAF、不记录正文/存储/完整 URL），`page-unavailable`/`read-timeout` 如实保留；人工阻断只验证取证，不算根因。WSL 网络重配与 ERR_NETWORK_CHANGED 的关联未证实，不要用代理隔离样本冒充根因已解。
+- 完整备份的复制、存储和分享都经 `loadBackupChecked`。展示用的容错读取可能返回空值，`sortedEntriesFrom` 还会滤掉无效时间，单靠导出成功无法证明备份完整。
+- 导入读取失败不得清掉冲突卡或选择。「重新读取并预览」只重算不写入。同一备份的 `reviewKey` 对应屏幕上最后一次预览，只留在内存。只校验仍存在的冲突会漏掉已变成新增的旧冲突和跳过行。
+- Chromium 冷启动若只剩外壳，先看用例目录的 `startup-evidence.json`。已复现地址变化中断模块请求（[P41](postmortems.md#p41--网络地址变化打断本地-chromium-模块加载2026-12-13)）。缺逐请求证据的历史失败仍各自保留，`page-unavailable` / `read-timeout` 也不能直接归因网络。
 - 本机 TLS 隧道离线检查不是线上检查；WebKit 桌面模拟不是 iPhone 真机。
 
 ## 入口与表单的交接

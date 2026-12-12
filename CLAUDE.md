@@ -21,7 +21,7 @@
 - `icon.svg` 与 `icons/*.png`：运行时图标资产
 - `packs/*.txt`：主题句库（D36，文字轮播一键追加；支持页下载同一批文件）
 
-允许的开发期工具包括 `scripts/project_audit.py`、`scripts/confirm_logic_smoke.py`、`scripts/bump_version.py`（版本仪式六处锚点一键联动）、`scripts/build_site.py`（D12：按 `sw.js` FILES 组装 `time.eigentime.org`——`site/` → 根、运行时 → `/app/`；`site/` 是非运行时静态页源码，不进 SW 缓存）、`scripts/build_legacy_site.py`（D34，见下方红线；专项 `python3 -m unittest discover -s tests -p 'test_build_legacy_site.py'`）、`scripts/doc_sync_check.py`（同步闸，见下）、`scripts/what_repeat_stats.mjs`（node 只读分析完整备份里正文的重复程度，评估「按事项归并」规则；只出聚合数字、标签名默认打码，D37 同日加入）、`scripts/check_browser_journey.mjs` 与 `scripts/check_help_release.mjs`（v1.15.3–v1.15.4 加入，手动、一次性的发布核对：前者只在回环地址用已发布 tag 与工作树跑迁移、更新与离线写入，后者在全新临时上下文核对线上版本、缓存与断网说明页；用法见 `docs/HANDOFF.md`「验收与发布」，不进 CI、不自动重试）、`npm run typecheck`（tsc 对 `time/storage/stats/entry_model` 做 JSDoc 类型检查，无构建产物）和 Playwright UI smoke。Python 脚本只用标准库；逻辑 smoke 用本机 `node` 导入真实 ES modules。推广/录屏工具不进本仓，见「隐私红线」。
+允许的开发期工具包括 `scripts/project_audit.py`、`scripts/confirm_logic_smoke.py`、`scripts/bump_version.py`（版本仪式六处锚点一键联动）、`scripts/build_site.py`（D12：按 `sw.js` FILES 组装 `time.eigentime.org`——`site/` → 根、运行时 → `/app/`；`site/` 是非运行时静态页源码，不进 SW 缓存）、`scripts/build_legacy_site.py`（D34，见下方红线；专项 `python3 -m unittest discover -s tests -p 'test_build_legacy_site.py'`）、`scripts/doc_sync_check.py`（同步闸，见下）、`scripts/what_repeat_stats.mjs`（node 只读分析完整备份里正文的重复程度，评估「按事项归并」规则；只出聚合数字、标签名默认打码，D37 同日加入）、`scripts/check_browser_journey.mjs` 与 `scripts/check_help_release.mjs`（v1.15.3–v1.15.4 加入，手动、一次性的发布核对：前者只在回环地址用已发布 tag 与工作树跑迁移、更新与离线写入，后者在全新临时上下文核对线上版本、缓存与断网说明页；用法见 `docs/HANDOFF.md`「验收与发布」，不进 CI、不自动重试）、`npm run typecheck`（tsc 对 `time/storage/stats/entry_model` 做 JSDoc 类型检查，无构建产物）和 Playwright UI smoke（Linux / WSL 的可选本地隔离入口 `scripts/test_ui_isolated.py` 见 [贡献指南](CONTRIBUTING.md#改动自测清单)）。Python 脚本只用标准库；逻辑 smoke 用本机 `node` 导入真实 ES modules。推广/录屏工具不进本仓，见「隐私红线」。
 
 **铁律：无运行时依赖 / 无构建 / 原生 ES modules。** npm 只允许作为开发期测试依赖；不引入打包器、框架、账号、云同步或后端。
 
@@ -42,7 +42,7 @@
 
 - `src/time.js`：只放日期、时间、周期和格式化工具；不读写 DOM / localStorage。
 - `src/i18n.js` / `src/locales/`：语言解析、取词和格式化，不持久化偏好，不翻译用户标签；新增文案保持中英文词典对等。
-- `src/storage.js`：只负责本地数据/config、导入校验和合并；不渲染 UI。非关键界面偏好经 `readUiPreference` / `saveUiPreference`，写不下只保留当前页面会话选择，成功重试后清掉内存覆盖；真实记录/config/句库不得使用这条降级路径。关键写路径的表单/导入快照使用 `loadSnapshotChecked`、`loadConfigSnapshotChecked`、`loadQuotesSnapshotChecked`，同一次读取配对对象与 raw；先处理读取失败，再做源记录、预览和版本比较。写前 CAS 仍严格复读存储。`SecurityError` 返回明确的权限失败，配额失败保持独立提示，未知编程错误继续抛出；展示读取可容错，但不得把读被拒的空值当成可写基线。
+- `src/storage.js`：只负责本地数据/config、导入校验和合并；不渲染 UI。非关键界面偏好经 `readUiPreference` / `saveUiPreference`，写不下只保留当前页面会话选择，成功重试后清掉内存覆盖；真实记录/config/句库不得使用这条降级路径。关键写路径的表单/导入快照使用 `loadSnapshotChecked`、`loadConfigSnapshotChecked`、`loadQuotesSnapshotChecked`，同一次读取配对对象与 raw；先处理读取失败，再做源记录、预览和版本比较。写前 CAS 仍严格复读存储。`SecurityError` 返回明确的权限失败，配额失败保持独立提示，未知编程错误继续抛出；展示读取可容错。关键快照只在缺键时初始化，读取被拒、已有原文无法解析或基本结构异常时均不得用默认值覆盖。完整备份统一走 `loadBackupChecked`，失败时阻止输出并提示。
 - `src/stats.js`：保持统计逻辑集中；不访问 DOM / navigator；桶归类只能通过 `storage.js` 的配置 helper；日边界规则必须在这里测试。主渲染只生成一次分段，时间轴/总览/明细经 `summarizeSegments` / `summarizeSegmentRows` 共用；明细区间须有序且互不重叠，不缓存跨帧的可变对象。大历史只计算当前范围及前邻的边界，但必须保留完整数组中的真实右邻、跨日上限与确认端点；非标准旧时间文本保留全扫描。
 - `src/pickers.js`：只负责时间选择器 DOM；不直接保存业务数据。
 - `src/ui.js`：只负责模板、图标、tooltip helper 和 DOM 渲染；不做数据持久化。
@@ -78,7 +78,7 @@
 
 ## 当前版本
 
-当前版本：`timelog-v1.16.2` / manifest `version: "1.16.2"`。
+当前版本：`timelog-v1.16.3` / manifest `version: "1.16.3"`。
 
 提交、推送、验收、发布与仍未闭合的风险只在 `STATUS.md` 登记。
 
@@ -182,7 +182,7 @@
 - 复制/存储/导入/分享都是完整备份，导出前按 `ts` 升序排序；摘要只代表当前视图；所有动作都在浏览器本地完成，不上传。iPhone/iPad 的「存储备份」优先文件分享面板，让用户明确选择「存储到文件」和目录；取消不得暗中回退下载，能力不足或非 Apple 移动平台才走浏览器下载。
 - 区间编辑、切分、删除必须先由 `entry_model.js` 的事务 planner 生成 `resultEntries` / `resultSignature`；UI 预览与最终保存共用同一规则，提交前必须基于最新数据重算，结果变化时要求再次确认。**普通/计划编辑与带源记录的补录/切分还须比对打开时的原记录**（`entriesRevision` 的内容、时间、标签与状态字段），变化或删除则保留草稿并拦下；表单共用 `unchangedFormEntry`，结果签名会被草稿覆盖，不能代替这道检查。删除确认须另存原记录签名，变化时先展示最新内容和删除结果、再次确认才执行；撤销恢复真正删除前的最新数据。无关条目的变化仍允许重算预览后确认；写前 raw 校验不是原子锁。
 - 导入必须整批预检：字符串 ID、合法时间、内容、标签及可选字段全部校验；完全相同记录跳过，同 ID 不同内容或同时刻不同记录阻止整批导入并列出冲突；本机同名标签配置优先，导入新增标签只追加。
-- 导入冲突 UI 禁止暴露内部 ID 或堆叠原始错误句：逐条显示「备份中 / 本机中」内容、时间和标签，并提供「保留本机 / 使用备份 / 合并文字」。合并文字只合并 `what`，保留本机 ID、时间、标签、计划/进行中与确认状态；不提供静默 `+1min` 的“两条都留”。全部冲突有明确选择后才允许原子提交，提交前基于最新本机数据核验选择签名，变化则要求重选。
+- 导入冲突 UI 禁止暴露内部 ID 或堆叠原始错误句：逐条显示「备份中 / 本机中」内容、时间和标签，并提供「保留本机 / 使用备份 / 合并文字」。合并文字只合并 `what`，保留本机 ID、时间、标签、计划/进行中与确认状态；不提供静默 `+1min` 的“两条都留”。全部冲突有明确选择后才允许原子提交，点选和提交时都按最新本机数据核对同一备份的平移量、跳过行及冲突签名。预览变化须刷新并重新确认，包括冲突消失或跳过变新增。无关变更仍可合并。
 - 分享备份按钮始终渲染；优先文件分享，退化为文本分享，再退化为下载。用户取消不得触发下载；对象 URL 延迟释放。Service Worker 安装预缓存任一失败即拒绝安装，激活必须等待旧缓存清理和 `clients.claim()`，fetch 只处理同源 GET；waiting worker 只提示，用户点击后才 `skipWaiting`。
 
 ## 产品硬约束（D13，2026-07-24 固化）
@@ -223,11 +223,11 @@ git diff --check
 
 ## CHANGELOG
 
-> v1–v93 与 v1.0.0–v1.15.9 的历史条目已移至 `docs/CHANGELOG.md`（2026-07-25，D15 额度治理：本文件是三个模型每次会话都要整读的「法律」，历史流水不必每次付费）。
+> v1–v93 与 v1.0.0–v1.16.0 的历史条目已移至 `docs/CHANGELOG.md`（2026-07-25，D15 额度治理：本文件是三个模型每次会话都要整读的「法律」，历史流水不必每次付费）。
 > **红线、边界、仪式条文全部留在本文件**，只有已归档的版本流水外移。本表保留最近三个版本（2026-11-17 维护者要求精简本文件，由八个改为三个）。
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| v1.16.3 | 2026-12-13 | **本地数据保护**。① 关键读取区分缺键与原文损坏，避免保存时覆盖原文。② 复制、下载和分享完整备份共用严格读取，阻止导出缺行或缺项的备份。③ 选择冲突处理方式和提交导入时均复核预览，结果变化先刷新，保留无关新增。新增双引擎回归见 `tests/v1_16_3_data_safety.spec.js`。无新增存储键、备份字段或运行时资产。 |
 | v1.16.2 | 2026-11-27 | **全项目审查修复（已正式发布）**。维护者要求通读全项目，有把握的直接修、其余列清单待审；待审第 1、2 项维护者看后要求按建议做（⑤⑥）。① 标签设置里主线「超长段免确认」改按 `tagKey` 显示勾选（与 `longOkForTag` 同一判据）：此前逐字比较，`mainlineLongOk` 只差大小写（导入合并取并集即可得到）时显示未勾选，保存任何改动都按「未勾选」重建、静默关掉豁免（修复前用例复现：改一个无关标签名后 `mainlineLongOk` 变空）。② 保留标签 `未知` 的显示统一走 `tag.unknown`（SPEC-013 原定；新增 `ui.js` 的 `tagLabel`，只用于显示）：时间轴、编辑页标题、删除确认、当前视图摘要与导入清单此前原样显示「#未知」，英文界面夹中文；计划行与「正在做」条的桶色改按数据里的标签查，不再拿显示名查。中文输出逐字不变（有哨兵）。③ 备份页按钮的成功反馈连点只留最后一次复位定时器（与 v1.15.6 时间分析同一纪律）；复位文字改用按钮自己的 `more.*` 键，删除 5 个逐字重复的 `io.*Label` 键（中英对等）。④ 清理：删 4 组无引用 CSS 规则（`.chip-group`、`.ruler-text`、`.dot`、`.cfg-line .cfg-bucket`，分别自 v24 / v1.8.0 / v80 起无人使用）；`app.js` 不再向两个控制器传 6 个从未使用的依赖（含非 CAS 的 `save`），`storage.js` 删无人使用的 `readConfigRaw`；记住自定义标签时不再传、也不再为它过滤整张记录表的死参数 `entries`；`?vvdebug=1` 的 P24 探针改在「备份与导入」里找分享按钮（v84 起它不在「更多」）；拆句正则里不可见的 BOM 字面字符改为 `\uFEFF` 转义；桌面日历「现在」按钮的提示与移动滚轮统一；`index.html` 补上 SPEC-013 后新增的 `i18n.js` 与两个 locale 的 modulepreload；标签设置每行只数一次记录；若干过时注释。⑤ `timelog.openDate` 自 v21（2026-06-30）起只写不读：停写，存量键与 v1.12.0 的 `dayHeat` 一样在启动时删除（`dropLegacyUiPreferences`）；中英隐私政策同步说明为旧版遗留键（须随本版发布站点）。⑥ 导入合并主线「免确认」改为本机同名优先：本机已有的主线名（含只差大小写）保留本机设置，只有备份新带进来的主线名采用备份设置；此前是并集，一份备份就能替本机已有主线打开免确认（逻辑 smoke 新增断言，以旧并集逻辑红）。零新增运行时资产、存储键或备份字段。新增 `tests/v1_16_2_audit_fixes.spec.js`（6 条/引擎），以 v1.16.1 运行时 5/6 红（中文哨兵前后都绿）。v1.15.9 原文归档。 |
 | v1.16.1 | 2026-11-27 | **导入冲突三选一键高 44（已正式发布）**。维护者要「冲突按钮改到 44px，跑完直接发版」。`.import-conflict-actions button` 的 `min-height` 由写死的 38px 改为 `var(--control-h)`（44，项目主要触控基线）；字号、内边距、三列等宽、选中态不变，字号放大时照样随内容长高。此前 38px 达到 2.5.8 AA、低于 44 基线（v1.16.0 发版后补截导入页时发现，自 v52 起如此）。零新增运行时资产、i18n 键、存储键或备份字段。新增 `tests/v1_16_1_conflict_buttons.spec.js`（3 条/引擎：两种冲突卡键高 ≥ 44、等高、四角命中即键面、点选后不变；320px 英文不裁字不溢出；200% 字号令牌随内容长高），以 v1.16.0 运行时 4/6 红（中文 38、320px 英文 42；200% 那条本就长高，是哨兵）；把高度写死为 44 时 200% 用例两引擎红在裁字，加 `pointer-events:none` 时命中断言红。截图对照：导入两页 36 张只有冲突卡长 6px 带来的位移，72 张常规界面只剩已知噪声。验证与发布见 STATUS。v1.15.8 原文归档。 |
-| v1.16.0 | 2026-11-27 | **SPEC-016 D 期：空状态与成功反馈（已正式发布）**。P3 第三期。只处理仍存在的问题，不重做说明页：① 日视图空状态此前一律写「点右下角「＋ 记一条」开始记录」——+1…+7 日与今天偏好计划时 FAB 是「＋ 计划一条」，+8 日起 FAB 隐藏，指引都对不上；现由 `newEntryMode` 与 FAB 共用一处判断，新增「计划」一句（中英），不能新增时只给「切换日期可查看其它日子」——首屏卡片已说没有记录，此前两处各说一遍、措辞还不同。② 按钮内成功反馈统一「✓ 已…」：「已完成存储」→「✓ 已存储备份」，分享 / 下载补 ✓；桌面下载仍写「请在下载项确认」。i18n 新增 1 键、改 4 处（中英对等）；零新增运行时资产、存储键或备份字段。新增 `tests/v1_16_0_copy_states.spec.js`（7 条/引擎，方向性断言：空状态点名的按钮必须等于 FAB 主文案），以 v1.15.9 运行时 8/14 红（余 6 为今天记录、昨天补记与桌面下载哨兵）。既有用例一处改判：`ui_smoke` 分享反馈改为「✓ 已分享备份」。验证与发布见 STATUS。v1.15.7 原文归档。 |

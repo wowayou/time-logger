@@ -29,6 +29,7 @@ import {
   loadConfig,
   loadConfigSnapshotChecked,
   loadQuotesSnapshotChecked,
+  loadBackupChecked,
   mergeImportedConfig,
   mergeImportedEntries,
   mergeImportedFirstUsedDate,
@@ -943,7 +944,7 @@ import {
     state,
     load,
     loadSnapshotChecked,
-    loadConfig,
+    loadBackupChecked,
     loadConfigSnapshotChecked,
     saveChecked,
     saveConfigChecked,
@@ -951,12 +952,10 @@ import {
     mergeImportedEntries,
     mergeImportedConfig,
     readBootDiag,
-    readFirstUsedDate,
     // 诊断值随备份延续：只并入 localStorage，不再有 header 状态要刷新。
     adoptImportedFirstUsedDate: value => {
       mergeImportedFirstUsedDate(value, todayStr());
     },
-    loadQuotes,
     adoptImportedQuotes,
     periodRange,
     periodFullLabel,

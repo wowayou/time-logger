@@ -558,7 +558,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.16.2';
+export const APP_VERSION = '1.16.3';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};
@@ -604,6 +604,7 @@ function renderBackupSheet(opts = {}) {
     ${sheetHead({ title: t('backup.title'), cancelText: t('more.close'), cancelAction: 'close-form', cancelAria: t('backup.closeAria') })}
     <div class="form-sheet-body more-body">
       <div class="form-hint">${t('more.backupHint')}</div>
+      <div class="form-inline-error" data-role="backup-error" role="alert" hidden></div>
       <div class="cell-group">
         <button class="cell-btn" id="copy-btn" type="button" data-action="copy-json" aria-label="${t('more.copyJsonAria')}"><span data-role="cell-label">${t('more.copyJson')}</span>${cellChevron}</button>
         <button class="cell-btn" id="backup-download-btn" type="button" data-action="download-json" aria-label="${t('more.saveAria')}"><span data-role="cell-label">${t('more.save')}</span>${cellChevron}</button>

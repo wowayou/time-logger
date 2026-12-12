@@ -28,6 +28,7 @@ export function createIoActions(deps) {
   const feedbackTimers = new WeakMap();
   let importShiftMinutes = 0;
   let pendingImport = null;
+  let reviewedKey = null;
   let importResolutions = {};
 
   function viewName(view = deps.state.view) {
@@ -188,21 +189,31 @@ export function createIoActions(deps) {
     };
   }
 
-  function exportData() {
-    const d = deps.load();
-    const firstUsedDate = deps.readFirstUsedDate();
-    const quotes = deps.loadQuotes();
-    return {
+  function backupJson() {
+    const snapshot = deps.loadBackupChecked();
+    const error = document.querySelector('#form-sheet [data-role="backup-error"]');
+    if (error) error.hidden = true;
+    if (!snapshot.ok) {
+      const message = t('io.backupFailed', { reason: snapshot.message || '' });
+      if (error) {
+        error.textContent = message;
+        error.hidden = false;
+        error.scrollIntoView({ block: 'nearest' });
+      } else deps.showInfoToast(message);
+      return null;
+    }
+    const { data: d, config, quotes, firstUsedDate } = snapshot;
+    return JSON.stringify({
       ...d,
       version: 1,
       meta: exportMeta(),
-      config: deps.loadConfig(),
+      config,
       // 起始日只在存在时写入：空串会被 validateImportData 判为非法日期。
       ...(firstUsedDate ? { firstUsedDate } : {}),
       // v1.5.0：文字轮播句库随完整备份走（可选顶层字段，旧版本导入时忽略未知键）。
       ...(quotes.items.length ? { quotes } : {}),
       entries: sortedEntriesFrom(d.entries).map(entry => ({ ...entry }))
-    };
+    }, null, 2);
   }
 
   function backupFileName() {
@@ -211,7 +222,8 @@ export function createIoActions(deps) {
   }
 
   function copyJSON() {
-    const json = JSON.stringify(exportData(), null, 2);
+    const json = backupJson();
+    if (!json) return;
     copyText(json, document.getElementById('copy-btn'), t('io.copied'), t('more.copyJson'));
   }
 
@@ -260,7 +272,8 @@ export function createIoActions(deps) {
   }
 
   function backupArtifact() {
-    const json = JSON.stringify(exportData(), null, 2);
+    const json = backupJson();
+    if (!json) return null;
     const fname = backupFileName();
     let file = null;
     try { file = new File([json], fname, { type: 'application/json' }); } catch {}
@@ -291,6 +304,7 @@ export function createIoActions(deps) {
 
   async function downloadJSON() {
     const artifact = backupArtifact();
+    if (!artifact) return;
     const btn = document.getElementById('backup-download-btn');
     // iOS Safari/主屏 PWA 对 Blob + a.download 可能只发起请求却不真正落盘，页面也
     // 没有完成事件可核实。文件分享面板能让用户明确选择「存储到文件」及目标目录。
@@ -355,10 +369,15 @@ export function createIoActions(deps) {
     return t('io.shiftSuggested', { base, hours: plural(Math.abs(suggestedMinutes) / 60, { one: t('io.shiftHoursOne', { n: hours }), other: t('io.shiftHoursOther', { n: hours }) }) });
   }
 
-  function importJSON() {
+  function resetImport() {
     pendingImport = null;
+    reviewedKey = null;
     importShiftMinutes = 0;
     importResolutions = {};
+  }
+
+  function importJSON() {
+    resetImport();
     const fileInput = document.getElementById('import-file');
     if (fileInput) {
       fileInput.value = '';
@@ -367,9 +386,7 @@ export function createIoActions(deps) {
   }
 
   function cancelImportShift() {
-    pendingImport = null;
-    importShiftMinutes = 0;
-    importResolutions = {};
+    resetImport();
     deps.closeForm();
   }
 
@@ -447,6 +464,7 @@ export function createIoActions(deps) {
   }
 
   function paintImportPlan(plan) {
+    reviewedKey = plan.reviewKey;
     paintImportDetail(plan);
     const summary = document.querySelector('#form-sheet [data-role="import-summary"]');
     const error = document.querySelector('#form-sheet [data-role="import-error"]');
@@ -550,10 +568,10 @@ export function createIoActions(deps) {
     return null;
   }
 
-  function importPlan(imported, shiftMinutes) {
+  function importPlan(imported, shiftMinutes, reviewKey) {
     const snapshot = checkedImportSnapshot(deps.loadSnapshotChecked);
     if (!snapshot) return null;
-    return deps.mergeImportedEntries(snapshot.data, imported.entries, { shiftMinutes });
+    return deps.mergeImportedEntries(snapshot.data, imported.entries, { shiftMinutes, reviewKey });
   }
 
   function previewImportShift(raw) {
@@ -571,15 +589,30 @@ export function createIoActions(deps) {
     const nextShift = parseImportShiftHours(document.getElementById('import-shift-hours').value);
     const plan = importPlan(pendingImport, nextShift);
     if (!plan) return;
-    if (nextShift !== importShiftMinutes) importResolutions = {};
+    if (plan.reviewKey !== reviewedKey) importResolutions = {};
     importShiftMinutes = nextShift;
     paintImportPlan(plan);
   }
 
+  function refreshImportReview(plan) {
+    importResolutions = {};
+    paintImportPlan(plan);
+    const error = document.querySelector('#form-sheet [data-role="import-error"]');
+    if (error && plan.resolutionError) {
+      const message = document.createElement('div');
+      message.className = 'import-resolution-error';
+      message.textContent = plan.resolutionError;
+      error.prepend(message);
+      error.hidden = false;
+      message.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function resolveImportConflict(key, action) {
     if (!pendingImport || !['local', 'incoming', 'merge'].includes(action)) return;
-    const plan = importPlan(pendingImport, importShiftMinutes);
+    const plan = importPlan(pendingImport, importShiftMinutes, reviewedKey);
     if (!plan) return;
+    if (plan.stale) return refreshImportReview(plan);
     const conflict = (plan.conflicts || []).find(item => item.key === key);
     if (!conflict) return;
     importResolutions[key] = { action, signature: conflict.signature };
@@ -593,19 +626,9 @@ export function createIoActions(deps) {
     if (!configSnapshot) return false;
     const { data: current, raw } = snapshot;
     const { config: currentConfig, raw: configRaw } = configSnapshot;
-    const plan = deps.mergeImportedEntries(current, imported.entries, { shiftMinutes, resolutions: importResolutions });
+    const plan = deps.mergeImportedEntries(current, imported.entries, { shiftMinutes, reviewKey: reviewedKey, resolutions: importResolutions });
     if (!plan.ok) {
-      const latest = deps.mergeImportedEntries(current, imported.entries, { shiftMinutes });
-      importResolutions = {};
-      paintImportPlan(latest);
-      const error = document.querySelector('#form-sheet [data-role="import-error"]');
-      if (error && plan.resolutionError) {
-        const message = document.createElement('div');
-        message.className = 'import-resolution-error';
-        message.textContent = plan.resolutionError;
-        error.prepend(message);
-        error.hidden = false;
-      }
+      refreshImportReview(plan);
       return false;
     }
     const nextConfig = deps.mergeImportedConfig(currentConfig, imported.config);
@@ -674,10 +697,10 @@ export function createIoActions(deps) {
     if (!imported) return;
     const result = applyImportedData(imported, importShiftMinutes);
     if (!result) return;
-    pendingImport = null;
-    importResolutions = {};
+    resetImport();
     deps.closeForm();
     const quotesWarning = result.quotesFailure === 'denied' ? t('io.quotesImportDenied')
+      : result.quotesFailure === 'invalid' ? t('io.quotesImportInvalid')
       : result.quotesFailure === 'concurrent' ? t('io.quotesImportChanged')
         : result.quotesFailure ? t('io.quotesNotImported') : '';
     const message = t('io.importDone', { imported: result.imported, skipped: result.skipped, conflicts: conflictCountLabel(result.resolvedConflicts) })
@@ -714,6 +737,7 @@ export function createIoActions(deps) {
         importShiftHint: importShiftHint(imported, importShiftMinutes)
       });
       requestAnimationFrame(() => {
+        if (pendingImport !== imported) return;
         const plan = importPlan(imported, importShiftMinutes);
         if (plan) paintImportPlan(plan);
       });
@@ -734,6 +758,7 @@ export function createIoActions(deps) {
     // v43: 分享按钮常显（不再靠能力检测 reveal——那套在 footer→更多 迁移后时序丢失，
     // iOS 上卡在隐藏态，P24）。无 Web Share 能力时回退下载完整备份，保证永远不是死按钮。
     const artifact = backupArtifact();
+    if (!artifact) return;
     if (!canUseSystemShare()) {
       directDownloadBackup(artifact);
       return;

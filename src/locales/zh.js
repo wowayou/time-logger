@@ -37,6 +37,9 @@ export default {
   // ---- 存储与导入校验（storage.js）----
   'storage.quotaExceeded': '[timelog] 存储已满，本次保存失败。请导出备份后删除旧数据。',
   'storage.denied': '浏览器不允许访问本站的本地存储；请在浏览器设置中允许本站保存数据后再试。',
+  'storage.invalid': '本机数据格式异常，已保留原文。请勿清除浏览器数据。',
+  'io.backupFailed': '未能读取完整数据，未生成备份。{reason}',
+  'io.quotesImportInvalid': ' 本机句库格式异常，已保留原文，未导入文字轮播。',
   'import.errNoEntries': '文件格式不对：缺少 entries 数组。',
   'import.itemAt': '第 {n} 条',
   'import.errNotObject': '{at}不是记录对象',
@@ -65,7 +68,7 @@ export default {
   'import.errMore': '；另有 {n} 项',
   'import.conflictSameId': 'ID {id} 的内容不同',
   'import.conflictSameTime': '{ts} 的导入记录 {id} 与本机记录 {localId} 冲突',
-  'import.staleResolution': '本机数据或平移结果已变化，请重新选择冲突处理方式。',
+  'import.staleResolution': '本机数据或平移结果已变化，请重新核对导入预览并处理冲突。',
   'import.resolutionConflict': '所选结果又产生了同 ID 或同时刻冲突，请改选“保留本机”或调整平移小时数。',
   'import.recomputeConflict': '导入结果在重新计算时出现新的同 ID 或同时刻冲突。',
 
