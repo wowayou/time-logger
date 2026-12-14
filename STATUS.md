@@ -3,9 +3,9 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-14，v1.16.7 已完成本地预演，按维护者明确指示启动正式发布。** 包含时间选择器修正、快速记录、周期复盘与 [SPEC-020 第三阶段异常恢复](docs/specs/SPEC-020-design-system.md#第三阶段对照)。各阶段真机验证见[验收单](docs/device-acceptance.md)。
+**最新状态：2026-12-14，[v1.16.7](https://github.com/wowayou/time-logger/releases/tag/v1.16.7) 已正式发布，主站与旧只读站核对通过。** 包含时间选择器修正、快速记录、周期复盘与 [SPEC-020 第三阶段异常恢复](docs/specs/SPEC-020-design-system.md#第三阶段对照)。各阶段真机验证见[验收单](docs/device-acceptance.md)。
 
-**最近发布：2026-12-13，[v1.16.3](https://github.com/wowayou/time-logger/releases/tag/v1.16.3) 已在[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)上线。** 以主线 `10a25a6` 为基准，修复损坏数据被覆盖、完整备份读取失败仍输出、导入预览变化后沿用旧选择三个问题。隔离网络全量验收通过。宿主环境首轮 3 项超时的证据边界见 OPEN。真机步骤见[验收单](docs/device-acceptance.md)。
+**此前发布：2026-12-13，[v1.16.3](https://github.com/wowayou/time-logger/releases/tag/v1.16.3) 已在[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)上线。** 以主线 `10a25a6` 为基准，修复损坏数据被覆盖、完整备份读取失败仍输出、导入预览变化后沿用旧选择三个问题。隔离网络全量验收通过。宿主环境首轮 3 项超时的证据边界见 OPEN。真机步骤见[验收单](docs/device-acceptance.md)。
 
 **架构复核（2026-12-12）**：`src/` 下 12 个模块的静态导入无环。本轮把关键读取和导入预览核对留在 `storage.js`，`io_actions.js` 只保存已展示的预览标识、处理选择与反馈。建议保留现有架构。若继续改时间分析，优先从 `sheet_controller.js`（3,530 行、对外 62 个方法）拆出分析面板的状态、模型组装和交互。它只用到注入的记录、配置和主视图状态，面板开关、焦点和返回栈可留在原处。拆分时复核周期切换、搜索、复制、关闭返回和离线缓存。本轮未拆文件。
 
@@ -18,6 +18,8 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.16.7 正式发布与两站核对（2026-12-14）**。按维护者明确指示发布，来源 `4988cd6`，main、正式 tag 和 GitHub Release 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/49305846410)、[主站 Pages](https://github.com/wowayou/time-logger-site/actions/runs/49305880270)、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/49305846483) 均首轮成功。两站线上运行时各 30 项与 tag 逐字节一致，6 个主站静态页、43 个旧文档跳转和 5 个隐藏路径拒绝访问核对通过。Windows Chrome 159 的全新临时上下文核对两站版本与缓存接管、离线重开、说明展开与返回、联网及断网完整 JSON 导出，合成记录、标签与句库一致；主站离线新增并再次重载仍在，旧站只读提示、新增隐藏和无导入入口通过，无页面脚本错误。未访问日用浏览器配置或真实数据。真机暂不可用，触控、输入法、系统文件保存与读屏仍待补验。
 
 - **v1.16.7 异常恢复（2026-12-14）**。备份未完成时提供替代方式，导入保留冲突选择，过期的删除和合并确认无法直接提交。导入与标签迁移共用原文恢复逻辑，恢复不完整时锁住当前表单。[第三阶段对照](docs/specs/SPEC-020-design-system.md#第三阶段对照)记录具体行为与存储边界。
   - **最终验证**。隔离网络 Chromium、WebKit 全量 1,559 通过，5 跳过，0 失败、0 重试。跳过的是 WebKit 的 4 项系统关闭与 1 项离线句库预缓存。新增 34 项恢复用例均通过，含旧站本地只读模拟。另用合成数据检查 12 种存储故障组合以及双引擎各 28 个界面状态。项目审计、逻辑冒烟、类型、差异和运行文件校验通过。本地从 v1.16.3 升级，断网重开数据一致，离线新增后重载仍在。
@@ -160,7 +162,7 @@
 
 ## OPEN
 
-- **v1.16.7 发布中，真机待验**。2026-12-14 维护者明确要求推送、打标签并部署，先完成发布与两站核对。设备暂不可用。[验收单](docs/device-acceptance.md)中 v1.16.4 至 v1.16.7 四组待真机，时间选择器重点核对「现在」边缘与滚轮误触、固定结束切换和旋转。真机结果另行补验，不能由本地测试或发布结果代填。
+- **v1.16.7 已发布，真机待验**。2026-12-14 按维护者明确指示完成正式发布及两站核对。设备暂不可用。[验收单](docs/device-acceptance.md)中 v1.16.4 至 v1.16.7 四组待真机，时间选择器重点核对「现在」边缘与滚轮误触、固定结束切换和旋转。真机结果另行补验，不能由本地测试或发布结果代填。
 
 - **异常恢复真机验证**。按[验收单](docs/device-acceptance.md)核对系统存储和分享取消、文件重选、撤销重试、长标签合并与读屏。用合成数据核对实际保存的文件，面板返回不能证明文件落盘。
 
