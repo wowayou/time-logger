@@ -807,21 +807,21 @@ export function countEntriesWithExactTag(entries, name) {
 }
 
 /**
- * 合并会**改写**多少条记录：同一性下属于 `name` 、但拼写还不是 `target` 的那些。
+ * 合并会**改写**的记录：同一性下属于 `name` 、但拼写还不是 `target` 的那些。
  * 已经是目标拼写的记录不算——它们不动，把它们算进去会让提示夸大后果。
  * @param {any[]} entries
  * @param {string} name
  * @param {string} target
- * @returns {number}
+ * @returns {any[]}
  */
-export function countEntriesNeedingRetag(entries, name, target) {
+export function entriesNeedingRetag(entries, name, target) {
   const key = tagKey(name);
   const dest = cleanName(target);
-  if (!key) return 0;
+  if (!key) return [];
   return (entries || []).filter(entry => {
     const tag = cleanName((entry.tags || [])[0]);
     return tagKey(tag) === key && tag !== dest;
-  }).length;
+  });
 }
 
 export function migrateEntryTags(entries, from, to) {
@@ -1180,6 +1180,38 @@ export function saveChecked(d, expectedRaw) {
   } catch (e) {
     return storageWriteFailure(e);
   }
+}
+
+// 导入与标签迁移写相同的两个键。第二步失败时恢复原始字节（包括原本缺键），
+// 仅在记录仍是本次写入的版本时执行。两次存储操作之间不具备原子性。
+function restoreRecordsChecked(previousRaw, writtenRaw) {
+  try {
+    if (localStorage.getItem(KEY) !== writtenRaw) return false;
+    if (previousRaw === '') localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, previousRaw);
+    return true;
+  } catch (error) {
+    storageWriteFailure(error); // 非浏览器存储错误继续抛出。
+    return false;
+  }
+}
+
+export function saveRecordsAndConfigChecked(data, raw, config, configRaw, onRollbackFailed) {
+  const records = saveChecked(data, raw);
+  if (!records.ok) return records;
+  let settings;
+  let restored = false;
+  try {
+    settings = saveConfigChecked(config, configRaw);
+  } finally {
+    // 未知异常也要尝试恢复，随后让原异常继续抛出。
+    if (!settings?.ok) {
+      restored = restoreRecordsChecked(raw, records.raw);
+      if (!restored) onRollbackFailed();
+    }
+  }
+  if (!settings.ok && !restored) return null;
+  return { ...settings, restored };
 }
 
 export function uid() {

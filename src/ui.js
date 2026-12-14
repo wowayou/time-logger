@@ -233,7 +233,7 @@ function heroCard(totals, label, extraAux, switchable = null) {
     t('hero.unrecorded', { dur: fmtPlainMins(totals.unrecorded) }),
     totals.pending ? t('hero.pending', { dur: fmtMins(totals.pending) }) : '',
     ...extraAux
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).map(text => `<span>${esc(text)}</span>`).join(' ');
   return `
     <div class="day-hero">
       <div class="hero-nums">
@@ -482,12 +482,14 @@ export function renderTimeline(items, opts = {}) {
 
 export function renderSummaryRows(rows) {
   const el = document.getElementById('timeline');
-  const html = rows.map(row => {
+  const html = rows.map((row, index) => {
     const { totals } = row;
     // v1.15.6：含今天的那一行（周/月→今天，年→本月）带文字标记与 aria-current，无记录也标。
     const badge = row.current ? (row.targetView === 'month' ? t('summary.thisMonthBadge') : t('chrome.todayBadge')) : '';
     const aria = badge ? t('summary.drillAriaCurrent', { label: row.label, badge }) : t('summary.drillAria', { label: row.label });
-    const attrs = `type="button" data-action="drill" data-date="${esc(row.key)}" data-view="${esc(row.targetView)}" data-tip="${t('summary.drillTip')}" aria-label="${esc(aria)}"${badge ? ' aria-current="date"' : ''}`;
+    const totalId = `sum-total-${index}`;
+    const metaId = `sum-meta-${index}`;
+    const attrs = `type="button" aria-describedby="${totalId}${totals.total ? ' ' + metaId : ''}" data-action="drill" data-date="${esc(row.key)}" data-view="${esc(row.targetView)}" data-tip="${t('summary.drillTip')}" aria-label="${esc(aria)}"${badge ? ' aria-current="date"' : ''}`;
     const current = badge ? ' is-current' : '';
     const name = `<span class="sum-name">${esc(row.label)}</span>${badge ? `<span class="period-today-badge sum-badge">${esc(badge)}</span>` : ''}`;
     // v1.8.0：没有可统计时长的日/月只占一行——不再画空条和一排「0%」。仍是同一个
@@ -496,7 +498,7 @@ export function renderSummaryRows(rows) {
       return `<button class="sum-row is-empty${current}" ${attrs}>
       <div class="sum-top">
         ${name}
-        <span class="sum-total">${t('summary.noEntries')}</span>
+        <span class="sum-total" id="${totalId}">${t('summary.noEntries')}</span>
       </div>
     </button>`;
     }
@@ -505,13 +507,13 @@ export function renderSummaryRows(rows) {
     return `<button class="sum-row${current}" ${attrs}>
       <div class="sum-top">
         ${name}
-        <span class="sum-total">${fmtMins(totals.total)}</span>
+        <span class="sum-total" id="${totalId}">${t('hero.total', { dur: fmtMins(totals.total) })}</span>
       </div>
       <div class="ruler-bar">
         ${parts.map(part => `<div style="flex:${part.value};background:var(${part.color})"></div>`).join('')}
       </div>
-      <div class="sum-meta">
-        ${parts.map(part => `<span class="sum-b${part.value > 0 ? '' : ' is-zero'}" data-b="${part.bucket}">${part.label} ${part.percent}</span>`).join('')}
+      <div class="sum-meta" id="${metaId}">
+        ${parts.map(part => `<span class="sum-b${part.value > 0 ? '' : ' is-zero'}" data-b="${part.bucket}">${part.label} <b>${fmtPlainMins(part.value)}</b> <span class="sum-pct">${part.percent}</span></span>`).join('')}
         ${totals.pending ? `<span>${t('hero.pending', { dur: fmtMins(totals.pending) })}</span>` : ''}
       </div>
     </button>`;
@@ -558,7 +560,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.16.3';
+export const APP_VERSION = '1.16.7';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};
@@ -580,7 +582,7 @@ function renderDeleteConfirmSheet(opts = {}) {
       doneId: ` data-id="${esc(entry.id || '')}"`
     })}
     <div class="form-sheet-body delete-confirm-body">
-      ${opts.deleteStale ? `<div class="form-inline-error" role="alert">${t('delete.stale')}</div>` : ''}
+      <div class="form-inline-error" data-role="delete-error" role="alert" aria-atomic="true"${opts.deleteStale ? '' : ' hidden'}>${opts.deleteStale ? t('delete.stale') : ''}</div>
       <div class="delete-target">
         <div class="delete-range">${esc(range)}</div>
         <div class="delete-what">${esc(entry.what || t('timeline.emptyWhat'))}</div>
@@ -590,7 +592,6 @@ function renderDeleteConfirmSheet(opts = {}) {
         <div class="fl-label">${t('delete.resultLabel')}</div>
         <p>${esc(plan.message || t('delete.fallbackMessage'))}</p>
       </div>
-      <div class="form-inline-error" data-role="delete-error" hidden></div>
     </div>`;
 }
 
@@ -604,6 +605,7 @@ function renderBackupSheet(opts = {}) {
     ${sheetHead({ title: t('backup.title'), cancelText: t('more.close'), cancelAction: 'close-form', cancelAria: t('backup.closeAria') })}
     <div class="form-sheet-body more-body">
       <div class="form-hint">${t('more.backupHint')}</div>
+      <span class="backup-status" role="status"></span>
       <div class="form-inline-error" data-role="backup-error" role="alert" hidden></div>
       <div class="cell-group">
         <button class="cell-btn" id="copy-btn" type="button" data-action="copy-json" aria-label="${t('more.copyJsonAria')}"><span data-role="cell-label">${t('more.copyJson')}</span>${cellChevron}</button>
@@ -662,7 +664,7 @@ function renderMoreSheet(opts = {}) {
     <div class="form-sheet-body more-body">
       <div class="cell-group">
         <button class="cell-btn" id="summary-btn" type="button" data-action="copy-summary" aria-label="${t('more.copySummaryAria')}"><span data-role="cell-label">${t('more.copySummary')}</span>${cellChevron}</button>
-        <button class="cell-btn" type="button" data-action="open-analytics" aria-label="${t('more.analyticsAria')}"><span data-role="cell-label">${t('more.analytics')}</span>${cellChevron}</button>
+        <button class="cell-btn" type="button" data-action="open-analytics" aria-label="${opts.resumeAnalytics ? t('more.resumeAnalytics') : t('more.analyticsAria')}"><span data-role="cell-label">${opts.resumeAnalytics ? t('more.resumeAnalytics') : t('more.analytics')}</span>${cellChevron}</button>
       </div>
       <div class="cell-group">
         <button class="cell-btn" type="button" data-action="open-backup" aria-label="${t('more.backupGroupAria')}"><span data-role="cell-label">${t('more.backupGroup')}</span>${cellChevron}</button>
@@ -767,12 +769,14 @@ function renderQuotePacks() {
 const ANALYTICS_PAGE = 12;
 const analyticsDiscClass = { job: 'job', maintain: 'maintain', leak: 'leak', unrecorded: 'unrec' };
 
-// 圆内数字：短、同质。>=1h 用 h（四舍五入），否则分钟——精度留给「复制本期摘要」摘要。
+// 圆内数值取整时明示近似，点选后的结论和可访问名称仍按分钟显示。
 function analyticsDiscNum(mins) {
-  const h = Math.round(mins / 60);
-  if (h >= 1000) return `${(h / 1000).toFixed(1)}<span class="u">kh</span>`;
-  if (h >= 1) return `${h}<span class="u">h</span>`;
-  return `${Math.round(mins)}<span class="u">m</span>`;
+  const hours = Math.round(mins / 60);
+  const unit = mins < 60 ? 'm' : hours < 1000 ? 'h' : 'kh';
+  const scale = unit === 'm' ? 1 : unit === 'h' ? 60 : 60000;
+  const value = unit === 'kh' ? (mins / scale).toFixed(1) : Math.round(mins / scale);
+  const approx = Math.round(Number(value) * scale) !== mins;
+  return `${approx ? '≈' : ''}${value}<span class="u">${unit}</span>`;
 }
 
 // 全量键：前 4 格＝四桶（含未记录），其余按时长降序续排标签。覆盖率不进网格。
@@ -896,7 +900,7 @@ function renderAnalyticsDisplay(model, keys) {
 
   return `
     <div class="an-display" data-role="an-display">
-      <div class="an-headline" aria-live="polite">${fmtMins(selected.mins)}</div>
+      <div class="an-headline" aria-live="polite">${fmtPlainMins(selected.mins)}</div>
       <div class="an-subline">${subline}</div>
       ${delta ? `<div class="an-delta">${delta}</div>` : ''}
       ${analyticsBaselineLine(model.baseline)}
@@ -915,7 +919,7 @@ function renderAnalyticsPad(model, keys) {
   const tiles = slice.map(k => {
     const disc = analyticsDiscClass[k.bucket] || '';
     const sel = k.key === model.selectedKey ? ' sel' : '';
-    const aria = t('analytics.tileAria', { name: k.name, dur: fmtMins(k.mins), pct: formatPercent(k.mins, total) });
+    const aria = t('analytics.tileAria', { name: k.name, dur: fmtPlainMins(k.mins), pct: formatPercent(k.mins, total) });
     return `<button class="an-tile${sel}" type="button" data-action="analytics-pick" data-key="${esc(k.key)}" aria-pressed="${k.key === model.selectedKey}" aria-label="${esc(aria)}">
       <span class="an-disc ${disc}"><span class="an-big">${analyticsDiscNum(k.mins)}</span></span>
       <span class="an-cap">${k.cap}</span>
@@ -1125,28 +1129,36 @@ export function renderFormSheet(opts) {
     ? `<input type="hidden" data-role="edit-ts" value="${esc(e.ts)}">`
     : '<input type="hidden" id="form-ts">';
   const whatInput = isEdit
-    ? `<textarea class="inp ta edit-what-input" data-role="edit-what" rows="2" placeholder="${esc(whatPlaceholder)}">${esc(e.what)}</textarea>`
+    ? `<textarea class="inp ta edit-what-input" id="edit-what" data-role="edit-what" aria-required="true" rows="2" placeholder="${esc(whatPlaceholder)}">${esc(e.what)}</textarea>`
     : `<div class="draft-note" data-role="draft-note" role="status" hidden>
         <span>${t('form.draftRestored')}</span>
         <button class="mini-btn" type="button" data-action="discard-draft" aria-label="${esc(t('form.draftDiscardAria'))}">${t('form.draftDiscard')}</button>
       </div>
-      <textarea class="inp ta" id="form-what" rows="2" placeholder="${esc(whatPlaceholder)}"></textarea>
+      <textarea class="inp ta" id="form-what" aria-required="true" rows="2" placeholder="${esc(whatPlaceholder)}"></textarea>
       <div class="auto-tag-note" data-role="auto-tag-note" role="status" hidden>
         <span data-role="auto-tag-text"></span>
         <button class="mini-btn" type="button" data-action="clear-auto-tag"></button>
       </div>
       <div class="what-suggest" data-role="what-suggest" role="group" aria-label="${esc(t('form.whatSuggestAria'))}" hidden></div>`;
+  const whatField = `
+      <div class="fl record-what">
+        <div class="fl-label record-what-head">
+          <label data-role="what-label" for="${isEdit ? 'edit-what' : 'form-what'}">${whatFieldLabel}</label>
+          <span id="what-error" role="alert" data-role="what-error" hidden></span>
+        </div>
+        ${whatInput}
+      </div>`;
   const chipWrap = isEdit
     ? `<div data-role="edit-chips">${chips}</div>`
     : `<div id="form-chips">${chips}</div>`;
   const customInput = isEdit
-    ? `<input type="text" class="inp edit-tag-input" data-role="edit-custom-tag" list="tag-suggestions" value="${isKnownPickerTag ? '' : esc(tag)}" placeholder="${t('form.customTagPlaceholder')}">`
+    ? `<input type="text" class="inp edit-tag-input" id="edit-custom-tag" data-role="edit-custom-tag" list="tag-suggestions" value="${isKnownPickerTag ? '' : esc(tag)}" placeholder="${t('form.customTagPlaceholder')}">`
     : `<input type="text" class="inp" id="form-ctag" list="tag-suggestions" placeholder="${t('form.customTagOptional')}">`;
   // v1.5.0：联想只列**所选桶**的标签。旧版无论选哪个桶都联想主线名——在「维持」下
   // 顺手点中一个主线名，记录会静默记进主线（已登记标签从不改桶），联想本身就在引路。
   const datalist = `<datalist id="tag-suggestions">${renderTagSuggestions(config, bucket)}</datalist>`;
   const tagBlock = `
-      <div class="fl">
+      <div class="fl record-bucket">
         <div class="fl-label">${t('form.labelBucket')}</div>
         ${bucketSeg}
       </div>
@@ -1156,7 +1168,7 @@ export function renderFormSheet(opts) {
         <div class="form-hint" data-role="no-tag-hint" hidden></div>
       </div>
       <div class="fl">
-        <div class="fl-label">${t('form.labelCustomTag')}</div>
+        <label class="fl-label" for="${isEdit ? 'edit-custom-tag' : 'form-ctag'}">${t('form.labelCustomTag')}</label>
         ${customInput}
         ${datalist}
         <div class="form-hint" data-role="mainline-hint">${bucketHint(bucket)}</div>
@@ -1200,16 +1212,16 @@ export function renderFormSheet(opts) {
           <button class="start-time-trigger" type="button" data-action="toggle-edit-start-time" aria-expanded="false" aria-label="${t('form.editStartEndAria')}"><span data-role="edit-start-label">${esc(editStartLabel)}-${esc(editEndMode === 'now' ? t('form.endNow') : editEndLabel)}</span></button>
         </div>
         <div class="fl start-time-section interval-editor" data-role="edit-time-section" hidden>
-          <div class="boundary-picker">
-            <div class="fl-label">${t('form.labelStart')}</div>
+          <div class="boundary-picker" role="group" aria-labelledby="edit-start-title">
+            <div class="fl-label" id="edit-start-title">${t('form.labelStart')}</div>
             <div data-role="edit-start-wheel"></div>
           </div>
           ${intervalContext.canUseNow ? `<div class="seg end-mode-seg" data-role="edit-end-mode-seg" role="group" aria-label="${t('form.endModeAria')}">
             <button type="button" data-action="pick-edit-end-mode" data-mode="now" class="${editEndMode === 'now' ? 'active' : ''}" aria-pressed="${editEndMode === 'now'}">${t('form.endNow')}</button>
             <button type="button" data-action="pick-edit-end-mode" data-mode="fixed" class="${editEndMode === 'fixed' ? 'active' : ''}" aria-pressed="${editEndMode === 'fixed'}">${t('form.endFixed')}</button>
           </div>` : ''}
-          <div class="boundary-picker" data-role="edit-end-picker"${editEndMode === 'now' ? ' hidden' : ''}>
-            <div class="fl-label">${t('form.labelEnd')}</div>
+          <div class="boundary-picker" role="group" aria-labelledby="edit-end-title" data-role="edit-end-picker"${editEndMode === 'now' ? ' hidden' : ''}>
+            <div class="fl-label" id="edit-end-title">${t('form.labelEnd')}</div>
             <div data-role="edit-end-wheel"></div>
           </div>
           <div class="boundary-limits" data-role="edit-limits"></div>
@@ -1219,10 +1231,7 @@ export function renderFormSheet(opts) {
       <div class="form-inline-error" data-role="conflict-error" hidden></div>`);
   const editBody = `
       ${editTimeSection}
-      <div class="fl">
-        <div class="fl-label">${whatFieldLabel}</div>
-        ${whatInput}
-      </div>
+      ${whatField}
       ${tagBlock}
       ${isEdit && !isEditPlaceholder && !isEditPlanned && intervalContext && intervalContext.ok && intervalContext.endTs
         ? `<button class="cell-action" type="button" data-action="backfill-seg" data-kind="split" data-source-id="${esc(e.id)}" data-ts="${esc(e.ts)}" data-end="${esc(intervalContext.endTs)}" aria-label="${t('form.splitAria')}">${t('form.split')}</button>`
@@ -1284,10 +1293,7 @@ export function renderFormSheet(opts) {
       <div class="form-inline-error" data-role="conflict-error" hidden></div>` : '';
   const newBody = `
       ${isBackfill ? backfillTimeSection : (isOvernight ? overnightTimeSection : logTimeSection)}
-      <div class="fl">
-        <div class="fl-label" data-role="what-label">${whatFieldLabel}</div>
-        ${whatInput}
-      </div>
+      ${whatField}
       ${tagBlock}`;
   return `
     ${sheetHead({
@@ -1300,7 +1306,7 @@ export function renderFormSheet(opts) {
       doneAria: saveLabel,
       doneId: saveId
     })}
-    <div class="form-sheet-body">
+    <div class="form-sheet-body record-body">
       <div class="form-sheet-what form-lede"${hideLede ? ' hidden' : ''}>${whatText}</div>
       ${isEdit ? editBody : newBody}
     </div>`;
@@ -1379,12 +1385,16 @@ function renderHelpSheet() {
 }
 
 // SPEC-006 B：文件选完就解析/校验失败时，sheet 还没进入正常的平移检查态——
-// 只显示错误与「关闭」，不给平移输入和「导入」按钮（没有可导入的数据）。
+// 允许在原层级重选文件，不给平移输入和提交按钮。
 function renderImportEarlyErrorDialog(message) {
   return `
     ${sheetHead({ title: t('importUi.title'), cancelText: t('importUi.close'), cancelAction: 'cancel-import-shift', cancelAria: t('importUi.closeAria') })}
     <div class="form-sheet-body import-shift-body">
-      <div class="import-conflicts" role="alert">${esc(message)}</div>
+      <div class="import-conflicts" role="alert">
+        <div>${esc(message)}</div>
+        <div class="form-hint">${t('io.fileUnchanged')}</div>
+      </div>
+      <button class="cell-action" type="button" data-action="import-json">${t('io.chooseAgain')}</button>
     </div>`;
 }
 
@@ -1507,21 +1517,20 @@ export function renderConfigRowDraft(kind, bucket, longReview = false) {
   </div>`;
 }
 
+// v82：删除只对**零记录**的标签开放——SPEC-007 当初不做删除的理由是「历史记录
+// 会变成孤儿标签」，这个理由在没有任何记录引用它时并不成立（试错建出来的标签
+// 就卡在这里，永远删不掉）。所以右槽二选一：有记录→显示条数（不可删）；
+// 零记录→显示「删除」。判据同一个 countEntriesWithTag，保存时还会按最新
+// load() 复算一次，跨标签页新增的记录能把删除拦下。
+export function configCountOrDelete(name, count) {
+  if (count) return `<span class="cfg-count">${entriesCountLabel(count)}</span>`;
+  return `<button class="mini-btn cfg-delete" type="button" data-action="cfg-toggle-delete" aria-label="${esc(t('cfg.deleteAria', { name }))}">${t('cfg.delete')}</button>`;
+}
+
 function renderConfigSheet(config = loadConfig(), opts = {}) {
   const entries = opts.entries || [];
   // SPEC-007：签名手法是把日视图的桶色竖脊带进设置行——结构即信息，不用读控件
   // 就知道这行属于哪个桶。data-b 与时间轴同源（styles.css 按它上色）。
-  const countLine = count => (count ? `<span class="cfg-count">${entriesCountLabel(count)}</span>` : '');
-  // v82：删除只对**零记录**的标签开放——SPEC-007 当初不做删除的理由是「历史记录
-  // 会变成孤儿标签」，这个理由在没有任何记录引用它时并不成立（试错建出来的标签
-  // 就卡在这里，永远删不掉）。所以右槽二选一：有记录→显示条数（不可删）；
-  // 零记录→显示「删除」。判据同一个 countEntriesWithTag，保存时还会按最新
-  // load() 复算一次，跨标签页新增的记录能把删除拦下。
-  const countOrDelete = (name, count) => {
-    if (count) return countLine(count);
-    return `<button class="mini-btn cfg-delete" type="button" data-action="cfg-toggle-delete" aria-label="${esc(t('cfg.deleteAria', { name }))}">${t('cfg.delete')}</button>`;
-  };
-
   // 主线：当前主线排第一（accent 浅底 chip），其余是历史；历史的编辑卡里给「设为当前」。
   // data-original-* 记下打开时的值，chip 面据此判断「改过没有」。
   const mainlineRow = (name, index) => {
@@ -1540,7 +1549,7 @@ function renderConfigSheet(config = loadConfig(), opts = {}) {
             : `<button class="mini-btn cfg-set-current" type="button" data-action="set-current-mainline" data-name="${esc(name)}" aria-label="${esc(t('cfg.setCurrentAria', { name }))}">${t('cfg.setCurrent')}</button>`}
         </div>
         ${cfgWasLine()}
-        <div class="cfg-sub">${cfgLongOkBox(longOk, config.longReview === true)}${countOrDelete(name, count)}</div>
+        <div class="cfg-sub">${cfgLongOkBox(longOk, config.longReview === true)}${configCountOrDelete(name, count)}</div>
       </div>
     </div>`;
   };
@@ -1558,7 +1567,7 @@ function renderConfigSheet(config = loadConfig(), opts = {}) {
           ${cfgBucketSeg(chip.bucket)}
         </div>
         ${cfgWasLine()}
-        <div class="cfg-sub">${cfgLongOkBox(chip.longOk, config.longReview === true)}${countOrDelete(chip.name, count)}</div>
+        <div class="cfg-sub">${cfgLongOkBox(chip.longOk, config.longReview === true)}${configCountOrDelete(chip.name, count)}</div>
       </div>
     </div>`;
   };

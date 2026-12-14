@@ -32,7 +32,7 @@ import {
   configuredBucketForTag,
   countEntriesWithTag,
   countEntriesWithExactTag,
-  countEntriesNeedingRetag,
+  entriesNeedingRetag,
   QUOTE_MAX_ITEMS,
   quoteForDay,
   rebaseQuoteAnchor,
@@ -64,7 +64,7 @@ import {
   validateTs,
   validateTsForMode
 } from './time.js';
-import { QUOTE_PACKS, bucketHint, configChipLabel, coverageDaysLabel, entriesCountLabel, quotePackPath, renderConfigRowDraft, renderFormSheet, renderAnalyticsContent, renderAnalyticsItemsList, renderTagPicker, renderTagSuggestions, renderWhatSuggestions } from './ui.js';
+import { QUOTE_PACKS, bucketHint, configChipLabel, configCountOrDelete, coverageDaysLabel, entriesCountLabel, quotePackPath, renderConfigRowDraft, renderFormSheet, renderAnalyticsContent, renderAnalyticsItemsList, renderTagPicker, renderTagSuggestions, renderWhatSuggestions } from './ui.js';
 
 export function createSheetController(deps) {
   let sheetScrollY = 0;
@@ -120,6 +120,8 @@ export function createSheetController(deps) {
   // 合并提示的源行输入框：「先不合并」用 replaceChildren() 删掉正聚焦的按钮后，
   // 把焦点还给出问题那一行的输入框，避免焦点掉到 body、下一次 Tab 跳出模态层。
   let mergeSourceInput = null;
+  // 按钮销毁即释放核对依据，不把记录内容放入 HTML 属性。
+  const mergeReviews = new WeakMap();
   // 导航栈：二级页若从容器 sheet（更多 / 备份与导入 / 高级）下钻进入，取消/保存回到
   // 上一层而非整层关闭。v84 从单个布尔升级为**栈**——「更多 → 备份与导入 → 导入检查」
   // 现在有两层，布尔只记得住一层，关掉导入检查会一路关到底。
@@ -138,6 +140,7 @@ export function createSheetController(deps) {
   let analyticsOpenItemKey = '';
   let analyticsSelectedKey = ANALYTICS_DEFAULT_KEY;
   let analyticsPage = 0;
+  let analyticsReturn = null;
   let sheetStack = [];
   // 一个可见面板只持有一个系统关闭请求监听，不拷贝菜单栈、不修改浏览历史。
   let closeWatcher = null;
@@ -882,6 +885,7 @@ export function createSheetController(deps) {
       deleteEntry: opts && opts.deleteEntry,
       deleteStale: Boolean(opts && opts.deleteStale),
       defaultsPreview: configDefaultsPreview,
+      resumeAnalytics: Boolean(analyticsReturn),
       analytics: mode === 'analytics' ? buildAnalyticsModel() : null
     });
     if (preservedConfigEdits) restoreConfigEdits(panel, preservedConfigEdits);
@@ -1341,7 +1345,10 @@ export function createSheetController(deps) {
     if (!panel) return;
     const whatEl = panel.querySelector('#form-what');
     const ctagEl = panel.querySelector('#form-ctag');
-    if (whatEl) whatEl.value = '';
+    if (whatEl) {
+      whatEl.value = '';
+      clearWhatError(whatEl);
+    }
     if (ctagEl) ctagEl.value = '';
     formTag = '';
     formBucket = formDefaultBucket;
@@ -1595,7 +1602,32 @@ export function createSheetController(deps) {
     };
   }
 
+  // 从排行查看某天，下一次从「更多」返回时才沿用这次分析。普通打开仍跟主视图。
+  // 只保留内存中的定位依据，搜索词、列表和位置都不写入偏好或启动快照。
+  function setAnalyticsReturn(el) {
+    analyticsReturn = el ? {
+      date: el.dataset.date,
+      label: el.getAttribute('aria-label'),
+      offset: el.getBoundingClientRect().top - el.closest('.analytics-body').getBoundingClientRect().top
+    } : null;
+  }
+
   function openAnalyticsSheet() {
+    if (analyticsReturn) {
+      const point = analyticsReturn;
+      analyticsReturn = null;
+      openFormSheet({ mode: 'analytics' });
+      const body = document.querySelector('#form-sheet .analytics-body');
+      const source = Array.from(body.querySelectorAll('[data-action="drill"]'))
+        .find(el => el.dataset.date === point.date && el.getAttribute('aria-label') === point.label);
+      if (source) {
+        const rect = source.getBoundingClientRect();
+        const top = Math.max(0, Math.min(point.offset, body.clientHeight - rect.height));
+        body.scrollTop += rect.top - body.getBoundingClientRect().top - top;
+        source.focus({ preventScroll: true });
+      }
+      return;
+    }
     // 粒度跟主视图：周/月/年原样沿用，天视图没有对应的分析粒度，仍从周开始。
     const mainView = deps.state.view;
     analyticsView = mainView === 'month' || mainView === 'year' ? mainView : 'week';
@@ -1810,49 +1842,36 @@ export function createSheetController(deps) {
   }
 
   function pickTag(el) {
-    const wasSelected = el.classList.contains('sel');
     const panel = el.closest('.form-sheet-panel');
+    if (!panel) return;
     markTagChoice(panel, { tag: true });
-    const chipRoot = panel ? panel.querySelector('#form-chips, [data-role="edit-chips"]') : null;
-    if (chipRoot) chipRoot.querySelectorAll('.chip').forEach(c => {
-      c.classList.remove('sel');
-      c.setAttribute('aria-pressed', 'false');
+    // 本栏只列当前归类。原位更新保留键盘焦点，取消同名标签也要清掉优先写入的自定义值。
+    const select = !el.classList.contains('sel');
+    const root = panel.querySelector('#form-chips, [data-role="edit-chips"]');
+    root.querySelector('.chip-draft')?.remove();
+    root.querySelectorAll('.chip').forEach(chip => {
+      const selected = select && chip === el;
+      chip.classList.toggle('sel', selected);
+      chip.setAttribute('aria-pressed', String(selected));
     });
-    if (wasSelected) {
-      formTag = '';
-      paintNoTagHint(panel);
-      if (panel && panel.dataset.mode === 'edit') refreshEditPreview(panel);
-      if (panel && panel.dataset.mode === 'new' && formBackfill) refreshSplitPreview(panel);
-      if (panel && panel.dataset.mode === 'new' && formOvernightContext) refreshOvernightPreview(panel);
-      return;
-    }
-    el.classList.add('sel');
-    el.setAttribute('aria-pressed', 'true');
-    formTag = el.dataset.tag || '';
-    if (el.dataset.bucket) {
-      if (panel && panel.dataset.mode === 'edit') editBucket = el.dataset.bucket;
-      else formBucket = el.dataset.bucket;
-      refreshFormTagArea(panel);
-      const editSeg = panel ? panel.querySelector('[data-role="edit-bucket-seg"]') : null;
-      if (editSeg) {
-        editSeg.querySelectorAll('button').forEach(btn => {
-          const selected = btn.dataset.bucket === editBucket;
-          btn.classList.toggle('active', selected);
-          btn.setAttribute('aria-pressed', String(selected));
-        });
-      }
-    }
-    const custom = panel ? panel.querySelector('#form-ctag, [data-role="edit-custom-tag"]') : null;
-    if (custom) custom.value = '';
+    if (panel.dataset.mode === 'new') formTag = select ? el.dataset.tag : '';
+    panel.querySelector('#form-ctag, [data-role="edit-custom-tag"]').value = '';
     paintTagHint(panel);
-    paintTagSuggestions(panel);
-    if (panel && panel.dataset.mode === 'edit') refreshEditPreview(panel);
-    if (panel && panel.dataset.mode === 'new' && formBackfill) refreshSplitPreview(panel);
-    if (panel && panel.dataset.mode === 'new' && formOvernightContext) refreshOvernightPreview(panel);
+    if (panel.dataset.mode === 'edit') refreshEditPreview(panel);
+    else if (formBackfill) refreshSplitPreview(panel);
+    else if (formOvernightContext) refreshOvernightPreview(panel);
   }
 
   function pickBucket(el) {
+    // 重按当前归类不应丢失已经选好或正在输入的标签。
     const panel = el.closest('.form-sheet-panel');
+    if (el.getAttribute('aria-pressed') === 'true') {
+      if (panel?.dataset.mode === 'new') {
+        formBucketManual = true;
+        if (formAutoTag) formAutoTag.prevBucket = formBucket;
+      }
+      return;
+    }
     const bucket = el.dataset.bucket || 'job';
     markTagChoice(panel, { bucket: true });
     if (panel && panel.dataset.mode === 'edit') editBucket = bucket;
@@ -1893,7 +1912,10 @@ export function createSheetController(deps) {
     const logRow = panel.querySelector('[data-role="log-time-row"]');
     const planRow = panel.querySelector('[data-role="plan-time-row"]');
     const startSection = panel.querySelector('[data-role="start-time-section"]');
-    if (logRow) logRow.hidden = formRecordMode === 'plan';
+    if (logRow) {
+      logRow.hidden = formRecordMode === 'plan';
+      logRow.querySelector('[data-action="toggle-start-time"]')?.setAttribute('aria-expanded', 'false');
+    }
     if (planRow) planRow.hidden = formRecordMode !== 'plan';
     if (startSection) startSection.hidden = true;
     panel.querySelectorAll('[data-role="record-mode-seg"] button').forEach(btn => {
@@ -1950,6 +1972,7 @@ export function createSheetController(deps) {
     if (!err) return;
     err.textContent = String(message || '');
     err.hidden = false;
+    err.scrollTop = 0;
     // ④ A blocked ✓ must give feedback the user can actually see; the panel body
     // scrolls and the iOS keyboard can hide the lower half, so pull it into view.
     const target = focusEl || err;
@@ -1974,7 +1997,7 @@ export function createSheetController(deps) {
     const snapshot = checkedSheetSnapshot(deps.loadConfigSnapshotChecked, panel, 'config-error');
     if (!snapshot) return null;
     if (snapshot.raw !== configRawAtOpen) {
-      showInlineError(panel, t('toast.concurrentWrite'), 'config-error');
+      showInlineError(panel, t('config.changedElsewhere'), 'config-error');
       return null;
     }
     return snapshot;
@@ -2145,6 +2168,24 @@ export function createSheetController(deps) {
     return false;
   }
 
+  function requiredWhat(panel) {
+    const field = panel.querySelector('#form-what, [data-role="edit-what"]');
+    const value = field.value.trim();
+    if (!value) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', 'what-error');
+      showInlineError(panel, t('form.whatRequired'), 'what-error', field);
+    }
+    return value;
+  }
+
+  function clearWhatError(field) {
+    if (!field.hasAttribute('aria-invalid')) return;
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+    clearInlineError(field.closest('.record-what'), 'what-error');
+  }
+
   function saveOvernightEntry(panel) {
     const snapshot = checkedSheetSnapshot(deps.loadSnapshotChecked, panel);
     if (!snapshot) return;
@@ -2158,9 +2199,8 @@ export function createSheetController(deps) {
       return;
     }
     setTimeInputError(timeScope, '');
-    const whatEl = panel.querySelector('#form-what');
-    const what = whatEl ? whatEl.value.trim() : '';
-    if (!what) { if (whatEl) whatEl.focus(); return; }
+    const what = requiredWhat(panel);
+    if (!what) return;
     const ctagEl = panel.querySelector('#form-ctag');
     const ctag = ctagEl ? ctagEl.value.trim() : '';
     const tag = canonicalTagName(ctag || formTag || RESERVED_UNKNOWN_TAG, configSnapshot.config);
@@ -2195,6 +2235,22 @@ export function createSheetController(deps) {
     closeAfterNewWrite(beforeData);
   }
 
+  // 仅在刚保存的普通记录被右下角按钮挡住时让出空间。合并后没有独立行、
+  // 行在屏外或一屏放不下时，保留原阅读位置，不抢焦点。
+  function revealSavedRow(id) {
+    const add = document.getElementById('add-btn');
+    if (!add || add.hidden) return;
+    const row = Array.from(document.querySelectorAll('#timeline .entry[data-id]'))
+      .find(el => el.dataset.id === id);
+    if (!row) return;
+    const entry = row.getBoundingClientRect();
+    const button = add.getBoundingClientRect();
+    if (entry.top >= button.bottom || entry.bottom <= button.top ||
+        entry.right <= button.left || entry.left >= button.right) return;
+    const shift = Math.ceil(entry.bottom - button.top + 8);
+    if (entry.top >= shift) window.scrollBy(0, shift);
+  }
+
   function saveEntry() {
     const panel = document.querySelector('#form-sheet .form-sheet-panel');
     if (formBackfill) { saveBackfill(panel); return; }
@@ -2216,8 +2272,8 @@ export function createSheetController(deps) {
       return;
     }
     setTimeInputError(timeScope, '');
-    const what = document.getElementById('form-what').value.trim();
-    if (!what) { document.getElementById('form-what').focus(); return; }
+    const what = requiredWhat(panel);
+    if (!what) return;
     const ctag = document.getElementById('form-ctag').value.trim();
     const tag = canonicalTagName(ctag || formTag || RESERVED_UNKNOWN_TAG, configSnapshot.config);
     const beforeData = { ...d, entries: cloneEntries(d.entries) };
@@ -2266,6 +2322,7 @@ export function createSheetController(deps) {
       closeAfterNewWrite(beforeData, { plan: true });
       return;
     }
+    const savedId = placeholder ? placeholder.id : deps.uid();
     if (placeholder) {
       placeholder.ts = checked.ts;
       placeholder.what = what;
@@ -2273,7 +2330,7 @@ export function createSheetController(deps) {
       delete placeholder.longConfirm;
       delete placeholder.planned;
     } else {
-      d.entries.push({ id: deps.uid(), ts: checked.ts, what, tags: [tag] });
+      d.entries.push({ id: savedId, ts: checked.ts, what, tags: [tag] });
     }
     // Single normalization out: coalesce redundant boundaries + re-ensure today's
     // tail placeholder so the next record's default start can never collide.
@@ -2286,6 +2343,7 @@ export function createSheetController(deps) {
     if (!rememberTagOrRollback(ctag, formBucket, beforeData, panel, write.raw)) return;
     deps.setSelectedDate(checked.ts.slice(0, 10));
     closeAfterNewWrite(beforeData);
+    revealSavedRow(savedId);
   }
 
   // Bounded backfill into a segment: plan [start, end) as the new label and
@@ -2305,8 +2363,8 @@ export function createSheetController(deps) {
     if (!endChecked.ok) { setTimeInputError(endScope, endChecked.msg); return; }
     if (endChecked.ts <= startChecked.ts) { setTimeInputError(endScope, t('form.endAfterStart')); return; }
     setTimeInputError(endScope, '');
-    const what = document.getElementById('form-what').value.trim();
-    if (!what) { document.getElementById('form-what').focus(); return; }
+    const what = requiredWhat(panel);
+    if (!what) return;
     const ctag = document.getElementById('form-ctag').value.trim();
     const tag = canonicalTagName(ctag || formTag || RESERVED_UNKNOWN_TAG, configSnapshot.config);
     const expected = buildSplitPlan(panel, formBaseEntries);
@@ -2378,7 +2436,6 @@ export function createSheetController(deps) {
     const box = getEditingBox(id);
     if (!box) return;
     const tsEl = box.querySelector('[data-role="edit-ts"]');
-    const whatEl = box.querySelector('[data-role="edit-what"]');
     const chipBox = box.querySelector('[data-role="edit-chips"]');
     const customEl = box.querySelector('[data-role="edit-custom-tag"]');
     const snapshot = checkedSheetSnapshot(deps.loadSnapshotChecked, box);
@@ -2404,8 +2461,8 @@ export function createSheetController(deps) {
       return;
     }
     setTimeInputError(box.querySelector('[data-role="edit-wheel"]') || box, '');
-    const what = whatEl ? whatEl.value.trim() : '';
-    if (!what) { if (whatEl) whatEl.focus(); return; }
+    const what = requiredWhat(box);
+    if (!what) return;
     const sel = chipBox ? chipBox.querySelector('.chip.sel') : null;
     const ctag = customEl ? customEl.value.trim() : '';
     // v85：敲 `sleep` 而 config 里是 `Sleep` 时，记录存权威拼写——否则时间轴显示
@@ -2572,6 +2629,9 @@ export function createSheetController(deps) {
     if (!panel) return;
     if (panel.dataset.mode === 'motto' && target.dataset.role === 'quotes-input') paintQuotesCount(panel);
     if (panel.dataset.mode === 'analytics' && target.dataset.role === 'an-query') analyticsSetQuery(target.value);
+    if (target.matches('#form-what, [data-role="edit-what"]') && target.value.trim()) {
+      clearWhatError(target);
+    }
     if (panel.dataset.mode === 'new' && target.id === 'form-what') {
       paintWhatSuggestions(panel, target.value);
       syncAutoTag(panel, target.value);
@@ -2879,7 +2939,7 @@ export function createSheetController(deps) {
    * 标签同名不是「要合并」，是「别建这个」，那种情况退回普通重名错误。
    * 方向判据：① 恰好一边被改名（用户把它改成了另一个的名字）→ 被改名的那个是来源；
    * ② 两边都没动（存量就是 `sleep` + `Sleep` 并存）→ 记录多的留下，少的并进去，
-   * 平手取行序靠前的留下。签名带上条数，确认前后数据变了就要求重新确认。
+   * 平手取行序靠前的留下。确认时复核迁移的记录与目标配置，条数相同也可能已换了记录。
    */
   function planTagMerge(clash, entries) {
     const [first, second] = clash.rows;
@@ -2900,22 +2960,33 @@ export function createSheetController(deps) {
     if (!source || !target || !source.originalName) return null;
     // 显示的是「会被改写多少条」，不是「来源名下有多少条」——已经是目标拼写的那些
     // 不动，算进去会夸大后果。
-    const count = countEntriesNeedingRetag(entries, source.originalName, target.name);
+    const affected = entriesNeedingRetag(entries, source.originalName, target.name);
     return {
       source,
       target,
-      count,
+      count: affected.length,
       from: source.originalName,
       to: target.name,
       renamed: renamed.length === 1,
-      signature: `${source.originalName}→${target.name}#${count}`
+      signature: JSON.stringify([source.originalName, target.name, target.bucket, target.longOk, entriesRevision(affected)])
     };
   }
 
   // 合并是**破坏性**动作（源标签消失、它的记录改归属），所以不能像普通校验那样只报
   // 一句就算完：这里给出确切结果与两个显式按钮——取消在左、破坏性在右，沿用
   // iOS 双按钮提示框的惯例；两键有 gap 隔开，避免单一裸按钮被误点。
-  function showMergePrompt(panel, plan) {
+  function showMergePrompt(panel, plan, changed, entries) {
+    // 预览与编辑卡必须使用同一批记录。卡片显示归属数，合并提示只数实际改写的记录。
+    for (const row of [plan.source, plan.target]) {
+      if (!row.originalName) continue;
+      const count = countEntriesWithTag(entries, row.originalName);
+      if (Number(row.el.dataset.count) === count) continue;
+      row.el.dataset.count = String(count);
+      row.el.querySelector('.cfg-chip-meta').textContent = count ? String(count) : '';
+      row.el.querySelector('.cfg-count, .cfg-delete').outerHTML = configCountOrDelete(row.originalName, count);
+      syncConfigRowFace(row.el);
+    }
+
     const box = panel.querySelector('[data-role="config-error"]');
     if (!box) return;
     mergeSourceInput = plan.source.input || null;
@@ -2923,8 +2994,11 @@ export function createSheetController(deps) {
     const text = document.createElement('div');
     // 用户把一个标签改成了另一个的名字时，说「你把 A 改成了 B」——「A 与 B 是同一个
     // 标签名」那句是给存量 sleep/Sleep 并存写的，套在改名上会让人看不懂。
-    const vars = { from: plan.from, to: plan.to, entries: entriesCountLabel(plan.count) };
-    text.textContent = plan.renamed ? t('config.mergePromptRenamed', vars) : t('config.mergePrompt', vars);
+    text.className = 'cfg-merge-text';
+    const category = t('bucket.' + (plan.target.bucket || 'job'));
+    const vars = { from: plan.from, to: plan.to, category, entries: entriesCountLabel(plan.count) };
+    text.textContent = (changed ? t('config.mergeChanged') : '')
+      + (plan.renamed ? t('config.mergePromptRenamed', vars) : t('config.mergePrompt', vars));
     const actions = document.createElement('div');
     actions.className = 'cfg-merge-actions';
     const cancel = document.createElement('button');
@@ -2936,12 +3010,15 @@ export function createSheetController(deps) {
     confirm.type = 'button';
     confirm.className = 'cell-danger';
     confirm.dataset.action = 'confirm-tag-merge';
-    confirm.dataset.signature = plan.signature;
+    mergeReviews.set(confirm, plan.signature);
     confirm.textContent = t('config.mergeConfirm');
     actions.append(cancel, confirm);
     box.append(text, actions);
     box.hidden = false;
+    box.scrollTop = 0;
     revealConfigRow(plan.source.el);
+    if (text.scrollHeight > text.clientHeight) text.tabIndex = 0;
+    if (changed) cancel.focus({ preventScroll: true });
     if (plan.source.el && typeof plan.source.el.scrollIntoView === 'function') {
       plan.source.el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
@@ -2996,11 +3073,14 @@ export function createSheetController(deps) {
       showInlineError(panel, t('config.reservedName', { name: RESERVED_UNKNOWN_TAG }), 'config-error', reserved.input);
       return;
     }
-    const beforeData = { ...d, entries: cloneEntries(d.entries) };
     // v85：重名判定跨三组一起做（主线与 chip 之间同名同样是冲突），且判据是 tagKey——
     // `sleep` 与 `Sleep` 是同一个标签。判严之后必须同时给出**出口**，否则本来就同时
     // 存有两种拼写的存量 config 会在每次保存时被拦死：出口就是合并。
     const clash = findNameClash(all);
+    if (opts.confirmMerge && !clash) {
+      showInlineError(panel, t('config.mergeGone'), 'config-error');
+      return;
+    }
     if (clash) {
       const plan = planTagMerge(clash, d.entries);
       if (!plan) {
@@ -3008,8 +3088,8 @@ export function createSheetController(deps) {
         showInlineError(panel, t('config.duplicateName', { name: clash.rows[1].name }), 'config-error', clash.rows[1].input);
         return;
       }
-      if (opts.confirmMerge !== plan.signature) {
-        showMergePrompt(panel, plan);
+      if (mergeReviews.get(opts.confirmMerge) !== plan.signature) {
+        showMergePrompt(panel, plan, Boolean(opts.confirmMerge), d.entries);
         return;
       }
       mergeSourceRow = plan.source;
@@ -3069,23 +3149,21 @@ export function createSheetController(deps) {
       if (row === mergeSourceRow) continue;
       nextConfig = setMainlineLongOk(nextConfig, row.name, row.longOk);
     }
-    // The checked config snapshot already passed the opening-baseline check;
-    // the writer below still rechecks after the record write.
-    const write = deps.saveChecked(d, raw);
+    const write = deps.saveRecordsAndConfigChecked(d, raw, nextConfig, configRawAtOpen, () => {
+      // 此时记录可能已变，旧表单包括「设为当前」等局部写入口都不能继续提交。
+      const error = panel.querySelector('[data-role="config-error"]');
+      panel.querySelector('.config-body').replaceChildren(error);
+      panel.querySelector('[data-action="save-tag-config"]').disabled = true;
+      panel.querySelector('.sh-cancel').focus({ preventScroll: true });
+      showInlineError(panel, t('io.importRollbackFailed'), 'config-error');
+      deps.render();
+    });
+    if (!write) return;
     if (!write.ok) {
-      showInlineError(panel, write.message || (write.reason === 'concurrent' ? t('toast.concurrentWrite') : t('config.quota')), 'config-error');
-      return;
-    }
-    const configWrite = deps.saveConfigChecked(nextConfig, configRawAtOpen);
-    if (!configWrite.ok) {
-      // 配置写入失败时只在数据仍保持本次写入的原始值时回滚。无条件 save()
-      // 会把另一标签页在这段窗口里追加的记录一起抹掉，反而制造第二次覆盖。
-      const rollback = deps.saveChecked(beforeData, write.raw);
-      if (!rollback.ok) {
-        showInlineError(panel, t('io.importRollbackFailed'), 'config-error');
-        return;
-      }
-      showInlineError(panel, configWrite.message || (configWrite.reason === 'concurrent' ? t('toast.concurrentWrite') : t('config.quota')), 'config-error');
+      const concurrent = write.restored ? t('config.changedElsewhere') : t('toast.concurrentWrite');
+      const reason = write.message || (write.reason === 'concurrent' ? concurrent : t('config.quota'));
+      const message = write.restored ? t('config.restored', { reason }) : reason;
+      showInlineError(panel, message, 'config-error');
       return;
     }
     // 删除生效后，还挂着的「撤销删除记录」会把引用这个标签的记录放回来——那条记录
@@ -3469,6 +3547,7 @@ export function createSheetController(deps) {
     openBackupSheet,
     openAdvancedSheet,
     openAnalyticsSheet,
+    setAnalyticsReturn,
     analyticsSetPeriod,
     analyticsPickKey,
     analyticsGoPage,

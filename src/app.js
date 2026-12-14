@@ -44,6 +44,7 @@ import {
   setBootDiagEnabled,
   saveChecked,
   saveConfigChecked,
+  saveRecordsAndConfigChecked,
   uid,
   validateImportData,
   loadLocalePref,
@@ -313,16 +314,38 @@ import {
 
   // --- Navigation ---
   const VIEW_ORDER = ['day', 'week', 'month', 'year'];
+  // 只记这次下钻的父行。按日期重新找节点，让跨分钟重画、旋转和字号变化后仍能返回。
+  const reviewTrail = [];
+  function summaryRow(date) {
+    return Array.from(document.querySelectorAll('#timeline .sum-row')).find(row => row.dataset.date === date);
+  }
   function setView(view) {
+    const index = reviewTrail.findIndex(point => point.view === view);
+    const point = reviewTrail[index];
+    reviewTrail.length = index < 0 ? 0 : index;
+    sheetController.setAnalyticsReturn(null);
     const direction = Math.sign(VIEW_ORDER.indexOf(view) - VIEW_ORDER.indexOf(state.view));
     state.view = view;
     sheetController.closeEditSheet();
     sheetController.closeForm();
     persistState();
     render();
+    if (point) {
+      const row = summaryRow(point.date);
+      if (row) {
+        const rect = row.getBoundingClientRect();
+        const top = Math.max(0, Math.min(point.top, innerHeight - rect.height));
+        window.scrollBy(0, rect.top - top);
+        row.focus({ preventScroll: true });
+      }
+    }
     animateContentEnter(direction);
   }
   function setSelectedDate(dateKey) {
+    if (state.selectedDate !== dateKey) {
+      reviewTrail.length = 0;
+      sheetController.setAnalyticsReturn(null);
+    }
     state.selectedDate = dateKey;
     persistState();
   }
@@ -346,13 +369,22 @@ import {
     const today = todayStr();
     animateContentEnter(today > prevDate ? 1 : (today < prevDate ? -1 : 0));
   }
-  function drill(dateKey, view) {
-    state.view = view;
-    setSelectedDate(dateKey);
+  function drill(el) {
+    if (el.classList.contains('sum-row')) {
+      reviewTrail.push({ view: state.view, date: el.dataset.date, top: el.getBoundingClientRect().top });
+    } else {
+      reviewTrail.length = 0;
+      sheetController.setAnalyticsReturn(el);
+    }
+    state.view = el.dataset.view;
+    state.selectedDate = el.dataset.date;
+    persistState();
     sheetController.closeEditSheet();
     // 事项排行从「更多 → 时间分析」里下钻：整层关掉，不沿返回栈回到「更多」。
     sheetController.closeAllForms();
     render();
+    window.scrollTo(0, 0);
+    document.querySelector('#view-tabs .active')?.focus({ preventScroll: true });
   }
 
   // R7：切视图/切周期后内容方向性滑入（280ms）——只在导航函数里、render() 之后
@@ -432,7 +464,9 @@ import {
     const segments = buildRangeSegmentsFromEntries(entries, start, end, { config });
     renderRuler(summarizeSegments(segments, config), 1, state.view, { segments, rangeStart: start, now: new Date(), visual: currentHeroVisual() });
     renderNowStrip([], false, config);
+    const focusedDate = active instanceof HTMLElement && active.matches('.sum-row') ? active.dataset.date : '';
     renderSummaryRows(summarizeSegmentRows(segments, summaryRows(), config));
+    if (focusedDate) summaryRow(focusedDate)?.focus({ preventScroll: true });
     lastIntervalSignature = dataSignature(entries);
     refreshTooltipPlacement();
     saveBootSnapshot();
@@ -660,6 +694,7 @@ import {
     error.setAttribute('aria-atomic', 'true');
     error.textContent = message;
     error.hidden = false;
+    error.scrollIntoView({ block: 'nearest' });
   }
 
   function requestDelete(id, opts = {}) {
@@ -686,7 +721,9 @@ import {
     else render();
   }
 
+  let undoConflictTimer = null;
   function hideUndoToast() {
+    clearTimeout(undoConflictTimer);
     if (undoDeleteState && undoDeleteState.timer) clearTimeout(undoDeleteState.timer);
     if (undoDeleteState && undoDeleteState.detach) undoDeleteState.detach();
     undoDeleteState = null;
@@ -760,7 +797,7 @@ import {
     if (button) button.hidden = true;
     if (toast) {
       toast.hidden = false;
-      setTimeout(() => { toast.hidden = true; }, 3000);
+      undoConflictTimer = setTimeout(() => { toast.hidden = true; }, 3000);
     }
   }
 
@@ -794,13 +831,20 @@ import {
 
   function confirmDelete(id) {
     if (!pendingDelete || pendingDelete.id !== id) return;
-    const snapshot = checkedActionSnapshot(loadSnapshotChecked, 'delete-error');
-    if (!snapshot) return;
+    const snapshot = loadSnapshotChecked();
+    if (!snapshot.ok) {
+      deleteError(t('delete.notApplied', { reason: snapshot.message }));
+      return;
+    }
     const { data: d, raw } = snapshot;
     const entry = d.entries.find(item => item.id === id);
     const latest = planDeleteEntry(d.entries, id, { todayKey: todayStr(), nowTs: nowStr() });
     if (!entry || !latest.ok) {
-      deleteError(latest.message || t('txn.missing'));
+      pendingDelete = null;
+      const button = document.querySelector('#form-sheet [data-action="confirm-delete"]');
+      button.disabled = true;
+      document.querySelector('#form-sheet .sh-cancel').focus({ preventScroll: true });
+      deleteError(t('delete.unavailable', { reason: latest.message || t('txn.missing') }));
       return;
     }
     // 删除结果会抹掉原文，不能只比结果签名；原记录变了就先展示最新版，再次确认。
@@ -820,7 +864,8 @@ import {
     d.entries = latest.resultEntries;
     const write = saveChecked(d, raw);
     if (!write.ok) {
-      deleteError(write.message || (write.reason === 'concurrent' ? t('toast.concurrentWrite') : t('toast.deleteQuota')));
+      const reason = write.message || t('toast.concurrentWrite');
+      deleteError(write.reason === 'quota' ? t('toast.deleteQuota') : t('delete.notApplied', { reason }));
       return;
     }
     pendingDelete = null;
@@ -832,8 +877,11 @@ import {
   function undoDelete() {
     const pending = undoDeleteState;
     if (!pending) return;
-    const snapshot = checkedActionSnapshot(loadSnapshotChecked);
-    if (!snapshot) return;
+    const snapshot = loadSnapshotChecked();
+    if (!snapshot.ok) {
+      showInfoToast(t('delete.undoFailed', { reason: snapshot.message }));
+      return;
+    }
     const { data: current, raw } = snapshot;
     if (entriesRevision(current.entries) !== pending.afterRevision) {
       cancelUndoForConflict();
@@ -842,13 +890,14 @@ import {
     const write = saveChecked(pending.beforeData, raw);
     if (!write.ok) {
       if (write.reason === 'concurrent') cancelUndoForConflict();
-      else showInfoToast(write.message || t('toast.writeQuota'));
+      else showInfoToast(t('delete.undoFailed', { reason: write.message || t('delete.undoQuota') }));
       // A storage failure is not a new revision. Keep the original undo window
       // available for recovery; never extend its eight-second lifetime.
       return;
     }
     hideUndoToast();
     render();
+    showInfoToast(t('delete.restored'));
   }
 
   function confirmPlanned(id) {
@@ -922,6 +971,7 @@ import {
     showInfoToast,
     saveChecked,
     saveConfigChecked,
+    saveRecordsAndConfigChecked,
     rememberCustomTagForBucket,
     saveQuotesChecked,
     uid,
@@ -946,8 +996,7 @@ import {
     loadSnapshotChecked,
     loadBackupChecked,
     loadConfigSnapshotChecked,
-    saveChecked,
-    saveConfigChecked,
+    saveRecordsAndConfigChecked,
     validateImportData,
     mergeImportedEntries,
     mergeImportedConfig,
@@ -1176,7 +1225,7 @@ import {
       if (action === 'analytics-item') sheetController.analyticsToggleItem(el.dataset.index);
       if (action === 'toggle-long-review') sheetController.toggleLongReview();
       if (action === 'save-tag-config') sheetController.saveTagConfig();
-      if (action === 'confirm-tag-merge') sheetController.saveTagConfig({ confirmMerge: el.dataset.signature || '' });
+      if (action === 'confirm-tag-merge') sheetController.saveTagConfig({ confirmMerge: el });
       if (action === 'dismiss-tag-merge') sheetController.dismissTagMerge();
       if (action === 'set-current-mainline') sheetController.setCurrentMainline(el.dataset.name || '');
       if (action === 'cfg-pick-bucket') sheetController.pickConfigBucket(el);
@@ -1193,7 +1242,7 @@ import {
       if (action === 'request-delete') requestDelete(el.dataset.id);
       if (action === 'confirm-delete') confirmDelete(el.dataset.id);
       if (action === 'undo-delete') undoDelete();
-      if (action === 'drill') drill(el.dataset.date, el.dataset.view);
+      if (action === 'drill') drill(el);
       if (action === 'copy-summary') ioActions.copyCurrentViewSummary();
       if (action === 'copy-json') ioActions.copyJSON();
       if (action === 'download-json') ioActions.downloadJSON();
@@ -1235,6 +1284,8 @@ import {
     });
 
     document.addEventListener('keydown', e => {
+      // 输入法选词、取消候选期间，按键只交给输入法。
+      if (e.isComposing) return;
       if (e.key === 'Escape' && !e.defaultPrevented && cancelCurrentSheet()) e.preventDefault();
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         if (sheetEditId) { sheetController.commitEdit(sheetEditId); return; }

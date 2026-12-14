@@ -4,8 +4,7 @@
 // ① 日视图时间轴空状态的指引跟着 FAB 走：空状态里「」中点名的按钮文字必须等于 FAB 主文案
 //    （今天记录 / 今天偏好计划 / 历史日 / +1…+7 日计划）；FAB 隐藏（+8 日起）时不得再叫人点
 //    右下角。此前空状态一律写「点右下角「＋ 记一条」」，计划日与远期日都对不上。
-// ② 按钮内的成功反馈统一「✓ 已…」：iPhone 文件面板存储成功写「✓ 已存储备份」（此前「已完成
-//    存储」）；分享见 ui_smoke 的改判。桌面下载无法确认落盘，仍写「请在下载项确认」（哨兵）。
+// ② 文件面板与直接下载都不能证明落盘，分别提示去「文件」或下载项确认。
 import { expect, test } from '@playwright/test';
 import { FIXED_NOW, boot, openBackupSheet } from './ui_fixture.js';
 
@@ -43,7 +42,7 @@ test('① +10 日：FAB 隐藏，空状态不再叫人点右下角', async ({ pa
   expect(s.tip).toBe('切换日期可查看其它日子。');
 });
 
-test('② iPhone 文件面板存储成功：按钮写「✓ 已存储备份」', async ({ page }) => {
+test('② iPhone 文件面板返回后提醒核对文件，不宣称已落盘', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
   });
@@ -56,7 +55,8 @@ test('② iPhone 文件面板存储成功：按钮写「✓ 已存储备份」',
   });
   await openBackupSheet(page);
   await page.locator('#backup-download-btn').click();
-  await expect(page.locator('#backup-download-btn [data-role="cell-label"]')).toHaveText('✓ 已存储备份');
+  await expect(page.locator('#backup-download-btn [data-role="cell-label"]')).toHaveText('请在「文件」中确认');
+  await expect(page.locator('#backup-download-btn')).not.toContainText('✓');
   expect(await page.evaluate(() => window.__shared)).toBe(1);
 });
 

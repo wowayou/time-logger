@@ -16,8 +16,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0e0f13">
-  <meta name="description" content="时间尺：5 秒记下真实做了什么——本地、离线、可信的一天时间线。零账号、零后端、零追踪，完整备份随时导出。">
-  <title>时间尺 — 5 秒记下真实做了什么</title>
+  <meta name="description" content="时间尺是一条保存在本机的离线时间线，设计目标是让你用 5 秒记下一件事。无需账号，无追踪，可导出完整备份。">
+  <title>时间尺 — 用离线时间线回顾一天</title>
   <!-- favicon：运行时资产在部署镜像的 /app/ 下，相对深度按页不同（build_site 映射） -->
   <link rel="icon" href="app/icon.svg" type="image/svg+xml">
   <link rel="icon" type="image/png" sizes="192x192" href="app/icons/icon-192.png">
@@ -161,9 +161,9 @@
     .info h3 { font-size: 15px; margin: 0 0 10px; font-weight: 650; }
     .info p, .info li { color: var(--muted); font-size: 14px; line-height: 1.6; }
     .info p { margin: 0; }
-    .info ul { margin: 0; padding-left: 20px; }
+    .info ul, .info ol { margin: 0; padding-left: 20px; }
     .info li { margin: 5px 0; }
-    .info code { font-size: 13px; }
+    .info code { font-size: 13px; overflow-wrap: anywhere; }
 
     /* 结尾重复 CTA。 */
     .closing {
@@ -255,7 +255,7 @@
 
       <div class="feature">
         <h2>看清时间花在哪。</h2>
-        <p>「时间分析」看你正在看的那一周、那个月或那一年：各桶与各标签的时长，和上期比多了还是少了（进行中的周期只和上期同一时点比）、比自己的常态多还是少；记录天数不够时不硬做对比。「事项排行」列出某个标签下每件事花了多久，也能按关键词汇总，比如所有含「简历」的记录一共多久；切到「全部」就是自第一条记录以来的累计与全部历史检索。</p>
+        <p>「时间分析」看你正在看的那一周、那个月或那一年：各桶与各标签的时长，和上期比多了还是少了（进行中的周期只和上期同一时点比）、比自己的常态多还是少；记录天数不够时不硬做对比。「事项排行」列出某个标签下每件事花了多久，也能按关键词汇总，比如所有含「简历」的记录一共多久；切到「全部」可以查看累计时长并检索全部历史。点日期看完当天的记录，再从「更多」返回时间分析，继续查看刚才的筛选结果。</p>
       </div>
     </div>
 
@@ -270,14 +270,19 @@
       </section>
       <section id="migrate">
         <h3>从旧地址迁移</h3>
-        <p>如果你此前在 <code>wowayou.github.io/time-logger/</code> 使用时间尺：浏览器数据按域名隔离，记录不会自动跟过来。在旧地址「···」菜单里「存储备份」导出完整 JSON，然后在<a href="./app/">新应用</a>「···」菜单里「导入」即可，导入前会逐条校验并预览冲突。</p>
+        <p>旧站 <a href="https://wowayou.github.io/time-logger/"><code>wowayou.github.io/time-logger/</code></a> 的记录不会自动迁移。请用原来记录的设备和浏览器操作。</p>
+        <ol>
+          <li>在旧站选择「更多 → 备份与导入 → 存储备份」，到「文件」或下载项中确认已保存 JSON 文件。</li>
+          <li>打开<a href="./app/">新应用</a>，点「更多 → 备份与导入 → 导入备份」。选中文件，核对预览并处理冲突后再确认。</li>
+          <li>在新站核对记录和标签。核对完成前，请保留备份和旧站数据。</li>
+        </ol>
       </section>
       <section id="privacy">
         <h3>数据边界</h3>
         <ul>
           <li>所有记录只存在浏览器本地（<code>localStorage</code>），不上传、不同步、无账号。</li>
           <li>本站不加载任何统计、广告或第三方脚本。</li>
-          <li>完整备份可随时复制、下载或分享为 JSON；换设备或换浏览器用「导出 → 导入」迁移，导入是按记录逐条校验的安全合并。</li>
+          <li>完整 JSON 备份可以复制、下载或分享。换设备时，在原设备选择「存储备份」，再到新设备选择「导入备份」。导入时会逐条校验、合并记录。</li>
           <li>清除浏览器站点数据会删除记录——请定期导出备份。</li>
           <li>完整隐私政策见<a href="./privacy/">隐私政策</a>页。</li>
         </ul>

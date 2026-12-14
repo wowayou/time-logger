@@ -19,8 +19,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0e0f13">
-  <meta name="description" content="Eigentime: log what you actually did, in five seconds — a local, offline, trustworthy timeline of your day. No account, no server, no tracking. Full backup, any time.">
-  <title>Eigentime — log what you actually did, in five seconds</title>
+  <meta name="description" content="Eigentime is an offline timeline designed to help you log an activity in five seconds. Your entries stay on your device. No account or tracking.">
+  <title>Eigentime — a private, offline timeline of your day</title>
   <!-- favicon：运行时资产在部署镜像的 /app/ 下，相对深度按页不同（build_site 映射） -->
   <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
   <link rel="icon" type="image/png" sizes="192x192" href="../app/icons/icon-192.png">
@@ -164,9 +164,9 @@
     .info h3 { font-size: 15px; margin: 0 0 10px; font-weight: 650; }
     .info p, .info li { color: var(--muted); font-size: 14px; line-height: 1.6; }
     .info p { margin: 0; }
-    .info ul { margin: 0; padding-left: 20px; }
+    .info ul, .info ol { margin: 0; padding-left: 20px; }
     .info li { margin: 5px 0; }
-    .info code { font-size: 13px; }
+    .info code { font-size: 13px; overflow-wrap: anywhere; }
 
     /* Closing repeated CTA. */
     .closing {
@@ -255,7 +255,7 @@
 
       <div class="feature">
         <h2>See where the time went.</h2>
-        <p>Time analysis covers the week, month or year you are looking at: how long each bucket and tag took and how that compares with the previous period (a period still in progress is compared with the same point last period) and against your usual — and it won't force a comparison when too few days were logged. Items ranks how long each thing under a tag took, and can total by keyword, such as every entry mentioning "resume"; switch to All for running totals and a search across your whole history.</p>
+        <p>Time analysis covers the week, month or year you are looking at: how long each bucket and tag took and how that compares with the previous period (a period still in progress is compared with the same point last period) and against your usual — and it won't force a comparison when too few days were logged. Items ranks how long each thing under a tag took, and can total by keyword, such as every entry mentioning "resume"; switch to All for running totals and a search across your whole history. After opening a day from the ranking, choose More → Return to time analysis to resume your filtered results.</p>
       </div>
     </div>
 
@@ -270,14 +270,19 @@
       </section>
       <section id="migrate">
         <h3>Migrating from the old address</h3>
-        <p>If you previously used Eigentime at <code>wowayou.github.io/time-logger/</code>: browser data is isolated per origin, so your records won't follow automatically. On the old address's ··· menu, use "Store backup" to export a full JSON backup, then use "Import" in the ··· menu of the <a href="../app/">new app</a> — every record is validated and previewed for conflicts before anything is imported.</p>
+        <p>Your entries stay in the browser you used at <a href="https://wowayou.github.io/time-logger/"><code>wowayou.github.io/time-logger/</code></a>. Start there on the original device.</p>
+        <ol>
+          <li>On the old site, choose More → Backup &amp; import → Save backup. Check Files or Downloads for the JSON file.</li>
+          <li>In the <a href="../app/">new app</a>, choose More → Backup &amp; import → Import backup. Select the file and review any conflicts before confirming.</li>
+          <li>Check your entries and tags on the new site. Keep the backup and the old site data until you finish checking.</li>
+        </ol>
       </section>
       <section id="privacy">
         <h3>Data boundary</h3>
         <ul>
           <li>All records live only in your browser (<code>localStorage</code>) — nothing is uploaded, synced, or tied to an account.</li>
           <li>This site loads no analytics, ads, or third-party scripts.</li>
-          <li>A full backup can be copied, downloaded, or shared as JSON at any time; move between devices with "Export → Import" — imports are validated and merged record by record.</li>
+          <li>Copy, download or share a full JSON backup. To switch devices, use Save backup on the old device and Import backup on the new one. Each entry is checked before merging.</li>
           <li>Clearing your browser's site data deletes your records — export a backup regularly.</li>
           <li>Read the full <a href="./privacy/">Privacy Policy</a>.</li>
         </ul>

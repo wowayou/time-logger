@@ -213,7 +213,9 @@ function mountWheel(mountEl, initialValue, onChangeCb, { showNow = true } = {}) 
     const nowBtn = document.createElement('button');
     nowBtn.className = 'wheel-now-btn';
     nowBtn.type = 'button';
-    nowBtn.textContent = t('picker.now');
+    const face = document.createElement('span');
+    face.textContent = t('picker.now');
+    nowBtn.appendChild(face);
     setButtonTip(nowBtn, t('picker.nowTip'), t('picker.nowAria'));
     nowBtn.addEventListener('click', () => {
       const n = new Date();

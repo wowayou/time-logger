@@ -26,6 +26,8 @@ function prefersReducedMotion() {
 export function createIoActions(deps) {
   // 每个按钮只留最后一次复位定时器（与时间分析的复制反馈同一纪律，v1.15.6）。
   const feedbackTimers = new WeakMap();
+  let backupAttempt = 0;
+  let importRequest = 0;
   let importShiftMinutes = 0;
   let pendingImport = null;
   let reviewedKey = null;
@@ -144,6 +146,8 @@ export function createIoActions(deps) {
     if (!btn) return;
     const labelEl = btn.querySelector('[data-role="cell-label"]') || btn;
     labelEl.textContent = ok ? label : t('io.copyFailed');
+    const status = btn.closest('.more-body')?.querySelector('.backup-status');
+    if (ok && status) status.textContent = label;
     btn.classList.toggle('copied', ok);
     clearTimeout(feedbackTimers.get(btn));
     feedbackTimers.set(btn, setTimeout(() => {
@@ -162,15 +166,28 @@ export function createIoActions(deps) {
     return ok;
   }
 
-  function copyText(text, btn, label, fallbackLabel) {
-    const done = ok => setCopyFeedback(btn, ok, label, fallbackLabel);
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text)
-        .then(() => done(true))
-        .catch(() => done(legacyCopy(text)));
-      return;
+  function copyText(text, btn, label, fallbackLabel, attempt = null) {
+    const current = () => attempt === null || (attempt === backupAttempt && btn.isConnected);
+    const done = ok => {
+      if (!current()) return;
+      setCopyFeedback(btn, ok, label, fallbackLabel);
+      if (!ok && attempt !== null) showBackupError(t('io.backupCopyFailed'));
+    };
+    const fallback = () => {
+      if (!current()) return;
+      const ok = legacyCopy(text);
+      btn?.focus({ preventScroll: true });
+      done(ok);
+    };
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => done(true), fallback);
+        return;
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
     }
-    done(legacyCopy(text));
+    fallback();
   }
 
   function resolvedTimeZone() {
@@ -189,17 +206,31 @@ export function createIoActions(deps) {
     };
   }
 
+  function showBackupError(message) {
+    const error = document.querySelector('#form-sheet [data-role="backup-error"]');
+    if (!error) return deps.showInfoToast(message);
+    error.textContent = message;
+    error.hidden = false;
+    error.scrollIntoView({ block: 'nearest' });
+  }
+
   function backupJson() {
-    const snapshot = deps.loadBackupChecked();
+    backupAttempt++;
     const error = document.querySelector('#form-sheet [data-role="backup-error"]');
     if (error) error.hidden = true;
+    const status = document.querySelector('#form-sheet .backup-status');
+    if (status) status.textContent = '';
+    // 清除上一操作的临时成功提示，尤其是连续重试后读取失败或用户取消时。
+    for (const [id, key] of [['copy-btn', 'more.copyJson'], ['backup-download-btn', 'more.save'], ['backup-send-btn', 'more.share']]) {
+      const btn = document.getElementById(id);
+      if (!btn || !feedbackTimers.has(btn)) continue;
+      clearTimeout(feedbackTimers.get(btn));
+      btn.querySelector('[data-role="cell-label"]').textContent = t(key);
+      btn.classList.remove('copied');
+    }
+    const snapshot = deps.loadBackupChecked();
     if (!snapshot.ok) {
-      const message = t('io.backupFailed', { reason: snapshot.message || '' });
-      if (error) {
-        error.textContent = message;
-        error.hidden = false;
-        error.scrollIntoView({ block: 'nearest' });
-      } else deps.showInfoToast(message);
+      showBackupError(t('io.backupFailed', { reason: snapshot.message || '' }));
       return null;
     }
     const { data: d, config, quotes, firstUsedDate } = snapshot;
@@ -224,7 +255,7 @@ export function createIoActions(deps) {
   function copyJSON() {
     const json = backupJson();
     if (!json) return;
-    copyText(json, document.getElementById('copy-btn'), t('io.copied'), t('more.copyJson'));
+    copyText(json, document.getElementById('copy-btn'), t('io.copied'), t('more.copyJson'), backupAttempt);
   }
 
   function copyCurrentViewSummary() {
@@ -280,14 +311,24 @@ export function createIoActions(deps) {
     return { json, fname, file };
   }
 
-  function directDownloadBackup({ json, fname }) {
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+  function directDownloadBackup({ json, fname }, btn, label) {
     const a = document.createElement('a');
-    a.href = url; a.download = fname;
-    document.body.appendChild(a); a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    let url;
+    try {
+      url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+      showBackupError(t('io.backupDownloadFailed'));
+      return;
+    } finally {
+      a.remove();
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+    setCopyFeedback(btn, true, t('io.saveCheckDownloads'), label);
   }
 
   function prefersSystemFileSave() {
@@ -306,20 +347,20 @@ export function createIoActions(deps) {
     const artifact = backupArtifact();
     if (!artifact) return;
     const btn = document.getElementById('backup-download-btn');
+    const attempt = backupAttempt;
     // iOS Safari/主屏 PWA 对 Blob + a.download 可能只发起请求却不真正落盘，页面也
     // 没有完成事件可核实。文件分享面板能让用户明确选择「存储到文件」及目标目录。
     if (prefersSystemFileSave() && canShareFile(artifact.file)) {
       try {
         await navigator.share({ files: [artifact.file], title: t('io.backupShareTitle', { name: artifact.fname }) });
-        setCopyFeedback(btn, true, t('io.saveDone'), t('more.save'));
+        if (attempt === backupAttempt) setCopyFeedback(btn, true, t('io.checkFiles'), t('more.save'));
         return;
       } catch (error) {
         // 用户取消代表明确不保存，不能偷偷回退成一个去向不明的浏览器下载。
         if (isShareCancellation(error)) return;
       }
     }
-    directDownloadBackup(artifact);
-    setCopyFeedback(btn, true, t('io.saveCheckDownloads'), t('more.save'));
+    if (attempt === backupAttempt && btn.isConnected) directDownloadBackup(artifact, btn, t('more.save'));
   }
 
   function parseImportShiftHours(raw) {
@@ -370,6 +411,7 @@ export function createIoActions(deps) {
   }
 
   function resetImport() {
+    importRequest++;
     pendingImport = null;
     reviewedKey = null;
     importShiftMinutes = 0;
@@ -543,28 +585,33 @@ export function createIoActions(deps) {
     error.hidden = false;
   }
 
+  // 读写失败只更新提示，不能清掉已核对的冲突卡和选择。
+  function importFailure(message, retry = false) {
+    const error = document.querySelector('#form-sheet [data-role="import-error"]');
+    if (!error) return;
+    let failure = error.querySelector('[data-role="import-read-failure"]');
+    if (!failure) {
+      failure = document.createElement('div');
+      failure.dataset.role = 'import-read-failure';
+      error.prepend(failure);
+    }
+    failure.textContent = message;
+    if (retry) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell-action';
+      btn.dataset.action = 'retry-import-preview';
+      btn.textContent = t('io.retryRead');
+      failure.append(btn);
+    }
+    error.hidden = false;
+    failure.scrollIntoView({ block: 'nearest' });
+  }
+
   function checkedImportSnapshot(reader) {
     const snapshot = reader();
     if (snapshot.ok) return snapshot;
-    const error = document.querySelector('#form-sheet [data-role="import-error"]');
-    if (error) {
-      // Keep conflict cards and their choices intact while access is denied.
-      let failure = error.querySelector('[data-role="import-read-failure"]');
-      if (!failure) {
-        failure = document.createElement('div');
-        failure.dataset.role = 'import-read-failure';
-        error.prepend(failure);
-      }
-      const message = document.createElement('div');
-      message.textContent = snapshot.message || t('io.importQuota');
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'cell-action';
-      retry.dataset.action = 'retry-import-preview';
-      retry.textContent = t('io.retryRead');
-      failure.replaceChildren(message, retry);
-      error.hidden = false;
-    }
+    importFailure(snapshot.message || t('io.importQuota'), true);
     return null;
   }
 
@@ -632,46 +679,24 @@ export function createIoActions(deps) {
       return false;
     }
     const nextConfig = deps.mergeImportedConfig(currentConfig, imported.config);
-    const write = deps.saveChecked(plan.data, raw);
+    const write = deps.saveRecordsAndConfigChecked(plan.data, raw, nextConfig, configRaw, () => {
+      resetImport();
+      const confirm = document.getElementById('import-confirm-btn');
+      confirm.disabled = true;
+      confirm.setAttribute('aria-disabled', 'true');
+      const body = document.querySelector('#form-sheet .import-shift-body');
+      const error = body.querySelector('[data-role="import-error"]');
+      body.replaceChildren(error);
+      body.scrollTop = 0;
+      error.textContent = t('io.importRollbackFailed');
+      error.hidden = false;
+      document.querySelector('#form-sheet .sh-cancel').focus({ preventScroll: true });
+      deps.render();
+    });
+    if (!write) return false;
     if (!write.ok) {
-      const error = document.querySelector('#form-sheet [data-role="import-error"]');
-      if (error) {
-        error.textContent = write.message || (write.reason === 'concurrent' ? t('toast.concurrentWrite') : t('io.importQuota'));
-        error.hidden = false;
-      }
-      return false;
-    }
-    let configWrite;
-    try {
-      configWrite = deps.saveConfigChecked(nextConfig, configRaw);
-    } catch (error) {
-      // Preserve compensation and its failure warning, then expose the unknown
-      // programming error instead of disguising it as a storage limitation.
-      const rollback = deps.saveChecked(current, write.raw);
-      if (!rollback.ok) {
-        const message = document.querySelector('#form-sheet [data-role="import-error"]');
-        if (message) { message.textContent = t('io.importRollbackFailed'); message.hidden = false; }
-      }
-      throw error;
-    }
-    if (!configWrite.ok) {
-      const configFailureMessage = configWrite.message || (configWrite.reason === 'concurrent' ? t('toast.concurrentWrite') : t('io.configSaveFailed'));
-      // 配置合并失败时，只在数据仍是本次导入写入的版本上回滚。无条件 save()
-      // 会覆盖另一标签页在导入与配置 CAS 之间追加的记录。
-      const rollback = deps.saveChecked(current, write.raw);
-      if (!rollback.ok) {
-        const error = document.querySelector('#form-sheet [data-role="import-error"]');
-        if (error) {
-          error.textContent = t('io.importRollbackFailed');
-          error.hidden = false;
-        }
-        return false;
-      }
-      const error = document.querySelector('#form-sheet [data-role="import-error"]');
-      if (error) {
-        error.textContent = configFailureMessage;
-        error.hidden = false;
-      }
+      const reason = write.message || (write.reason === 'concurrent' ? t('toast.concurrentWrite') : t('io.importQuota'));
+      importFailure(write.restored ? t('io.configSaveFailed', { reason }) : t('io.importNotSaved', { reason }));
       return false;
     }
     // 记录与 config 都已落库后才接起始日：它单调不减且纯展示，失败不需要回滚。
@@ -708,6 +733,8 @@ export function createIoActions(deps) {
     // SPEC-012：sheet 关闭动画播完（或 reduced-motion 下没有动画）之后才亮 toast，
     // 让它出现在一个干净的、没有 sheet 遮挡的屏幕上；而不是和 v73 一样在 sheet
     // 还在滑出时就亮起、被半透明遮罩盖过去。
+    // 句库单独写入。部分成功时在返回的备份面板保留说明，避免只闪过三秒。
+    if (quotesWarning) showBackupError(t('io.partialImport', { reason: quotesWarning.trim() }));
     if (prefersReducedMotion()) deps.showInfoToast(message);
     else setTimeout(() => deps.showInfoToast(message), SHEET_CLOSE_MS);
   }
@@ -715,8 +742,19 @@ export function createIoActions(deps) {
   function handleImport(event) {
     const file = event.target.files[0];
     if (!file) return;
+    // 返回、重开或重新选文件后，旧回调不能把正在使用的面板换成导入检查。
+    const opener = document.querySelector('#form-sheet [data-action="import-json"]');
+    if (!opener) return;
+    const request = ++importRequest;
+    const current = () => request === importRequest && opener.isConnected;
     const reader = new FileReader();
+    const fail = () => {
+      if (current()) deps.openFormSheet({ mode: 'import-shift', importEarlyError: t('io.readFileFailed') });
+    };
+    reader.onerror = fail;
+    reader.onabort = fail;
     reader.onload = e => {
+      if (!current()) return;
       let imported;
       try { imported = JSON.parse(e.target.result); }
       catch {
@@ -742,8 +780,12 @@ export function createIoActions(deps) {
         if (plan) paintImportPlan(plan);
       });
     };
-    reader.readAsText(file);
     event.target.value = '';
+    try { reader.readAsText(file); }
+    catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+      fail();
+    }
   }
 
   function canUseSystemShare() {
@@ -759,29 +801,27 @@ export function createIoActions(deps) {
     // iOS 上卡在隐藏态，P24）。无 Web Share 能力时回退下载完整备份，保证永远不是死按钮。
     const artifact = backupArtifact();
     if (!artifact) return;
-    if (!canUseSystemShare()) {
-      directDownloadBackup(artifact);
-      return;
-    }
     const btn = document.getElementById('backup-send-btn');
+    const attempt = backupAttempt;
+    if (!canUseSystemShare()) return directDownloadBackup(artifact, btn, t('more.share'));
     if (canShareFile(artifact.file)) {
       try {
         await navigator.share({ files: [artifact.file], title: t('io.backupShareTitle', { name: artifact.fname }) });
-        setCopyFeedback(btn, true, t('io.shareDone'), t('more.share'));
+        if (attempt === backupAttempt) setCopyFeedback(btn, true, t('io.shareDone'), t('more.share'));
         return;
       } catch (error) {
         if (isShareCancellation(error)) return;
       }
     }
     try {
+      if (attempt !== backupAttempt || !btn.isConnected) return;
       await navigator.share({ title: t('io.backupShareTitle', { name: artifact.fname }), text: artifact.json });
-      setCopyFeedback(btn, true, t('io.shareDone'), t('more.share'));
+      if (attempt === backupAttempt) setCopyFeedback(btn, true, t('io.shareDone'), t('more.share'));
       return;
     } catch (error) {
       if (isShareCancellation(error)) return;
     }
-    directDownloadBackup(artifact);
-    setCopyFeedback(btn, true, t('io.downloadDone'), t('more.share'));
+    if (attempt === backupAttempt && btn.isConnected) directDownloadBackup(artifact, btn, t('more.share'));
   }
 
   return {

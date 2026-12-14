@@ -310,6 +310,7 @@ for (const problem of ['denied', 'concurrent']) {
     await page.locator('#import-confirm-btn').click();
     await expect(page.locator('#info-toast')).toContainText(problem === 'denied' ? '不允许' : '本机句库已在别处更新');
     await expect(page.locator('#info-toast')).not.toContainText('空间不足');
+    await expect(page.locator('[data-role="backup-error"]')).toContainText('记录和标签已保存');
     if (problem === 'denied') await page.evaluate(() => window.__restoreReads());
     const state = await page.evaluate(() => ({ entries: JSON.parse(localStorage.getItem('timelog.v1')).entries, quotes: JSON.parse(localStorage.getItem('timelog.quotes')) }));
     expect(state.entries.filter(e => e.id === 'read-import')).toEqual([importedEntry]);

@@ -18,7 +18,13 @@ async function setPlannedEditTimestamp(page, value) {
 
 async function selectSleepTag(page) {
   await page.locator('[data-action="pick-form-bucket"][data-bucket="maintain"]').click();
-  await page.getByRole('button', { name: '选择标签：睡觉' }).click();
+  // 正文「睡觉」已触发预选。重按当前归类保留预选，再显式取消并手选回来。
+  const sleep = page.getByRole('button', { name: '选择标签：睡觉' });
+  await expect(sleep).toHaveAttribute('aria-pressed', 'true');
+  await sleep.click();
+  await expect(sleep).toHaveAttribute('aria-pressed', 'false');
+  await sleep.click();
+  await expect(sleep).toHaveAttribute('aria-pressed', 'true');
 }
 
 for (const width of VIEWPORTS) {

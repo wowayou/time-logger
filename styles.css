@@ -588,7 +588,9 @@
     .nav-btn:active { opacity: 0.75; }
     .period-label {
       min-width: 0;
-      height: 44px;
+      min-height: 44px;
+      flex-wrap: wrap;
+      text-align: center;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -602,10 +604,8 @@
       color: var(--text);
       font-size: var(--fs-ui-strong);
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      padding: 0 10px;
+      overflow-wrap: anywhere;
+      padding: 0 var(--sp-1);
       box-shadow: none;
     }
     /* R5：当前周期含今天时的常驻高亮字样——即便「回到今天」按钮已隐藏，这里仍
@@ -614,6 +614,12 @@
       color: var(--accent);
       font-weight: 700;
       margin-left: 2px;
+    }
+
+    /* 英文标签在大字号下按两列排，保留完整单词与当前日期。 */
+    @container (width < 18em) {
+      :lang(en).view-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .period-label { column-gap: var(--sp-1); line-height: 1.25; }
     }
 
     /* Form */
@@ -645,7 +651,18 @@
        keyboard shrinking visualViewport), autosize adds this so it scrolls
        internally instead of pushing the save ✓ off-screen. */
     .ta.ta-capped { overflow-y: auto; -webkit-overflow-scrolling: touch; }
-    .edit-what-input { margin-bottom: var(--sp-2); }
+    /* 录入表单由正文网格统一控制字段间距，避免叠加字段、分段、标签行的外边距。 */
+    .record-body > .fl, .record-body .chips { margin-bottom: 0; }
+    .record-body .ta, .record-body label.fl-label { display: block; }
+    .record-what-head, .record-bucket {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--sp-1) var(--sp-3);
+    }
+    .record-what-head [role="alert"] { color: var(--danger); font-weight: 600; }
+    .record-what .ta[aria-invalid="true"] { border-color: var(--danger); }
+    .record-bucket .fl-label { margin-bottom: 0; }
     .edit-tag-input { margin-bottom: 10px; }
 
     /* Chips */
@@ -756,7 +773,8 @@
       font-variant-numeric: tabular-nums;
       min-width: 0;
     }
-    .start-time-section[hidden] { display: none; }
+    /* 时间模式切换时，flex/grid 不得覆盖原生 hidden。 */
+    .form-time-row[hidden], .boundary-picker[hidden], .start-time-section[hidden] { display: none; }
 
     /* Wheel picker: 160px, with the same 40px rows and 60px padding in pickers.js. */
     .wheel-picker {
@@ -777,6 +795,8 @@
       z-index: 1;
       overflow-y: scroll;
       scroll-snap-type: y mandatory;
+      /* 字号调小时 WebKit 的滚动锚定会把选中项推离中心约 10px，位置交给滚轮自身。 */
+      overflow-anchor: none;
       scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
       outline: none;
@@ -824,7 +844,9 @@
       text-align: center;
       pointer-events: none;
     }
+    .wheel-picker:not(.range-wheel)::before,
     .wheel-highlight {
+      box-sizing: border-box;
       position: absolute;
       left: 0; right: 0;
       top: 50%;
@@ -836,6 +858,27 @@
       pointer-events: none;
       z-index: 0;
     }
+    /* 字号变大时按容器实际可用字宽换行。每层内高仍为 160 − 2，
+       与 40px 行、60px 滚动留白同步，日期与时分各有选中带。 */
+    .fl > [data-picker-compact="1"]:has(> .wheel-actions),
+    .boundary-picker:has(> [data-picker-compact="1"]) {
+      container: time-picker / inline-size;
+      font-size: var(--fs-body);
+    }
+    @container time-picker (width < 18em) {
+      .boundary-picker .wheel-caption { display: none; }
+      .boundary-picker .wheel-actions { justify-content: flex-end; }
+      .wheel-picker:not(.range-wheel) {
+        display: grid;
+        height: auto;
+        grid-template-columns: 1fr auto 1fr;
+        grid-template-rows: repeat(2, 158px);
+      }
+      .wheel-col-date { grid-column: 1 / -1; }
+      .wheel-divider:not(.wheel-time-divider) { display: none; }
+      .wheel-highlight { top: 25%; }
+      .wheel-picker:not(.range-wheel)::before { content: ''; top: 75%; }
+    }
     .wheel-actions {
       display: flex;
       justify-content: space-between;
@@ -845,6 +888,7 @@
     }
     .wheel-caption {
       min-width: 0;
+      overflow-wrap: anywhere;
       color: var(--muted);
       font-size: var(--fs-cap);
     }
@@ -852,14 +896,26 @@
       min-width: var(--control-h);
       min-height: var(--control-h);
       flex-shrink: 0;
-      background: var(--chrome);
-      border: 1px solid var(--border);
-      border-radius: var(--r-ctl);
+      display: grid;
+      align-items: center;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      border-radius: var(--r-sm);
       color: var(--accent);
       font-size: var(--fs-ui);
       font-family: inherit;
       cursor: pointer;
-      padding: 0 var(--sp-3);
+    }
+    /* 32px 可见按钮居中于 44px 热区，保留滚轮前的空隙与原有总高度。 */
+    .wheel-now-btn > span {
+      display: grid;
+      place-items: center;
+      min-height: var(--sp-6);
+      padding: var(--sp-1) var(--sp-3);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      background: var(--chrome);
     }
     /* Desktop datetime picker: expand in the sheet's flow, never over its fields. */
     .dt-picker {
@@ -1197,7 +1253,19 @@
     .tr-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .hero-bar div:first-child { border-radius: var(--r-pill) 0 0 var(--r-pill); }
     .hero-bar div:last-child { border-radius: 0 var(--r-pill) var(--r-pill) 0; }
+    /* 窄卡的切换键仍固定在右上角，时长不与其命中区重叠。 */
+    @container (18em <= width < 19em) {
+      .hero-nums:has(.hero-switch) { padding-top: var(--sp-3); }
+    }
+    @container (width < 18em) {
+      .hero-nums:has(.hero-switch) { padding-top: calc(var(--control-h) - var(--sp-4)); }
+      .hero-nums { gap: var(--sp-1) var(--sp-3); }
+      .hero-big { overflow-wrap: anywhere; }
+    }
     .hero-aux {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-1) var(--sp-3);
       font-size: var(--fs-cap);
       color: var(--faint);
       font-variant-numeric: tabular-nums;
@@ -1314,9 +1382,8 @@
        约 26px；没有进行中时这一行与以前相同。标题不换行；事项名至少留 5em，留不下时整条
        换到标题下一行——第一版按 200px 固定阈值换行，320px 英文只剩「Sy…」两个字母。
        整条仍是一个按钮。 */
-    .tl-head .tl-label { white-space: nowrap; }
     .tl-head:has(> .now-strip:not([hidden])) { margin-bottom: var(--sp-2); }
-    .tl-head:has(> .now-strip:not([hidden])) .tl-label { margin-bottom: 0; }
+    .tl-head:has(> .now-strip:not([hidden])) .tl-label { margin-bottom: 0; white-space: nowrap; }
     /* 基准＝内容宽（标签、时长 nowrap + 事项名 5em），据此决定是否换行；独占一行时
        min-width:0 允许再收缩——min-width:min-content 会压过 max-width，200% 字号令牌
        320px 把页面撑到 414px（R06）。 */
@@ -1590,8 +1657,11 @@
     /* v1.8.2 全文（默认）：v1.7.0 式内容撑高——正文保留换行、完整显示，#标签在正文下一行，
        不省略；右列从上到下是时长、刻度、动作链接（链接热区仍 ≥44×44、在行内、不压正文）。
        行高随内容，竖脊仍通高——长短不代表时长，时长看数字和尺子刻度（维护者 2026-11-18 选定）。 */
-    .log[data-density="full"] .entry { height: auto; min-height: 52px; align-items: start; padding-block: 11px; }
-    .log[data-density="full"] .e-time { line-height: 22px; }
+    .log[data-density="full"] .entry {
+      height: auto; min-height: 52px; align-items: start; padding-block: 11px;
+      grid-template-columns: minmax(44px, max-content) minmax(4em, 1fr) minmax(0, auto);
+    }
+    .log[data-density="full"] .e-time { line-height: max(22px, 1.4em); }
     .log[data-density="full"] .e-body {
       flex-direction: column;
       flex-wrap: nowrap;
@@ -1601,16 +1671,16 @@
       line-height: normal;
     }
     .log[data-density="full"] .e-what {
-      line-height: 22px;
+      line-height: max(22px, 1.4em);
       white-space: pre-wrap;
       overflow: visible;
       overflow-wrap: anywhere;
       text-overflow: clip;
     }
-    .log[data-density="full"] .e-tag { line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+    .log[data-density="full"] .e-tag { line-height: max(18px, 1.4em); white-space: normal; overflow-wrap: anywhere; }
     .log[data-density="full"] .e-side { flex-direction: column; align-items: flex-end; gap: 0; }
-    .log[data-density="full"] .e-dur { flex: none; max-width: 100%; line-height: 22px; }
-    .log[data-density="full"] .e-side .e-cta { line-height: 22px; }
+    .log[data-density="full"] .e-dur { flex: none; max-width: 100%; line-height: max(22px, 1.4em); }
+    .log[data-density="full"] .e-side .e-cta { line-height: max(22px, 1.4em); }
     .log[data-density="full"] .e-side .e-meta { margin-top: var(--sp-1); }
     /* 尺子刻度（v1.8.3，取代 4h 满格时长条）：长刻线＝1 小时、短刻线＝15 分钟，底对齐，
        色＝竖脊同一桶色，未记录用灰。最宽 56px，超过 14 道换行（长段不撑宽右列）。
@@ -1634,6 +1704,18 @@
       height: max(52px, calc(var(--mins, 0) * 1px));
       grid-template-rows: 52px;
       align-content: start;
+    }
+    /* 大字下 44px 放不下时刻，全文改成上方起点和时长、下方正文。 */
+    @container (width < 18em) {
+      .now-strip { flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+      .now-strip .now-dur { margin-left: auto; }
+      .tl-head > .now-strip .now-what { order: 1; flex-basis: 100%; }
+      .log[data-density="full"] .entry {
+        grid-template-columns: max-content minmax(0, 1fr);
+        row-gap: var(--sp-1);
+      }
+      .log[data-density="full"] .e-body { grid-column: 1 / -1; grid-row: 2; }
+      .log[data-density="full"] .e-dur { white-space: normal; overflow-wrap: anywhere; }
     }
     /* gap 行的「补一下」纯提示（整行即补录动作）——素色文字链形态，与 mini-btn 同语。 */
     .e-cta {
@@ -2038,6 +2120,17 @@
       white-space: nowrap;
     }
     .sh-spacer { flex: 0 0 36px; }
+    /* 大字下先让标题独占一行，取消与提交仍留在同一排。 */
+    .form-sheet-panel:is([data-mode="config"], [data-mode="import-shift"], [data-mode="delete-confirm"], [data-mode="backup"]) .sh-head {
+      container: recovery-head / inline-size;
+      font-size: var(--fs-body);
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    @container recovery-head (width < 16em) {
+      .sh-title { order: -1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
+      .sh-done { margin-left: auto; }
+    }
     .form-lede {
       color: var(--muted);
       font-size: var(--fs-ui);
@@ -2131,7 +2224,22 @@
       background: color-mix(in srgb, var(--danger) 10%, transparent);
       color: var(--danger);
     }
-    .interval-editor { display: grid; gap: var(--sp-3); }
+    .interval-editor { display: grid; gap: var(--sp-3); margin-top: var(--sp-2); }
+    /* 紧凑滚轮共用一行标题。只展开无语义的挂载层，分组和读屏名称留在外层。 */
+    .boundary-picker:has(> [data-picker-compact="1"]) {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--sp-1) var(--sp-2);
+      align-items: center;
+    }
+    .boundary-picker > [data-picker-compact="1"] { display: contents; }
+    .boundary-picker:has(> [data-picker-compact="1"]) > .fl-label {
+      margin: 0;
+      font-size: var(--fs-ui-strong);
+      font-weight: 600;
+      color: var(--text);
+    }
+    .boundary-picker .wheel-actions { margin: 0; }
+    .boundary-picker .wheel-picker { grid-column: 1 / -1; }
     .boundary-picker { display: grid; gap: 6px; min-width: 0; }
     .boundary-limits {
       color: var(--muted);
@@ -2139,7 +2247,8 @@
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
-    .end-mode-seg { margin: 0; }
+    .end-mode-seg { margin: 0; justify-self: start; max-width: 100%; }
+    .end-mode-seg button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
     .overnight-summary {
       padding: 10px var(--sp-3);
       border-radius: var(--r-ctl);
@@ -2349,6 +2458,17 @@
       background: color-mix(in srgb, var(--danger) 8%, transparent);
     }
     .import-conflicts[hidden] { display: none; }
+    .form-sheet-body:is(.import-shift-body, .delete-confirm-body) { grid-auto-rows: max-content; }
+    .import-conflicts, .form-inline-error { overflow-wrap: anywhere; }
+    .import-conflicts { font-size: var(--fs-ui-strong); line-height: 1.4; }
+    .import-shift-body [data-action="import-json"],
+    .import-shift-body [data-action="retry-import-preview"] {
+      display: block;
+      margin-top: var(--sp-2);
+      min-height: var(--control-h);
+      height: auto;
+      white-space: normal;
+    }
     .import-conflict-intro { color: var(--muted); font-size: var(--fs-ui); line-height: 1.5; }
     .import-conflict-list { display: grid; gap: 10px; }
     .import-conflict-card {
@@ -2504,6 +2624,8 @@
        **在视口里**，这是这条缺陷能溜过去的真正原因）。粘到正文底边两者兼得；底色
        改为不透明，否则内容会从下面透上来。 */
     .config-body .form-inline-error {
+      max-height: 85%;
+      overflow-y: auto;
       position: sticky;
       bottom: 0;
       z-index: 2;
@@ -2527,6 +2649,7 @@
       min-width: 0;
       max-width: 100%;
     }
+    .cfg-was { overflow-wrap: anywhere; }
     .cfg-row[data-b="job"] { --rail: var(--accent); }
     .cfg-row[data-b="maintain"] { --rail: var(--maintain); }
     .cfg-row[data-b="leak"] { --rail: var(--leak); }
@@ -2639,9 +2762,14 @@
     .cfg-row.is-open > .cfg-chip .cfg-chip-dot { display: none; }
     /* 卡头：暂存小点（::after）紧跟条数，展开箭头推到最右。 */
     .cfg-row.is-open > .cfg-chip .cell-chevron {
-      display: inline;
+      display: grid;
+      width: 1.25em;
+      height: 1.25em;
+      place-items: center;
+      line-height: 1;
       order: 1;
       margin-left: auto;
+      margin-right: 0.15em;
       transform: rotate(90deg);
     }
     /* 历史主线折叠：只藏「没动过、没展开、没待删除」的历史行——折叠不得把暂存改动
@@ -2681,6 +2809,7 @@
     /* 两段式分段控件替换原生 <select>：只有两个选项时它更直接，且不引入 iOS
        原生弹层（那个弹层不跟随应用语言，英文界面下会弹中文选项）。 */
     .cfg-bucket-seg {
+      max-width: 100%;
       flex: 0 0 auto;
       padding: 2px;
     }
@@ -2752,8 +2881,15 @@
        danger 字 + danger 描边——仿 iOS 双按钮提示框，破坏性动作靠颜色与位置区分。
        不用实心红底白字：暗色 --danger 上白字对比度约 3.6:1，不到正文 4.5:1。
        只作用于这一处；整行按钮的全局收敛归 SPEC-016 B 期。 */
+    /* 超长标签或大字号时只让说明滚动，两种选择始终并排可见。 */
+    .config-body .form-inline-error:has(.cfg-merge-actions) {
+      flex-flow: column;
+      align-items: stretch;
+      max-height: 95%;
+    }
+    .cfg-merge-text { min-height: 0; overflow-y: auto; }
     .cfg-merge-actions {
-      flex: 1 1 100%;
+      flex: none;
       margin-top: var(--sp-1);
     }
     .cfg-merge-actions > button {
@@ -2770,12 +2906,13 @@
     }
     .cfg-line {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--sp-2);
       min-width: 0;
     }
     .cfg-line .cfg-name {
-      flex: 1;
+      flex: 1 1 6em;
       min-width: 0;
       background: var(--card);
       min-height: 40px;
@@ -2893,54 +3030,57 @@
       min-width: 0;
       box-shadow: var(--shadow-1), var(--top-light);
     }
+    .sum-row.is-current { border-color: color-mix(in srgb, var(--accent) 38%, var(--card)); }
     .sum-row:active { border-color: var(--accent); }
     .sum-top {
       display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-      margin-bottom: var(--sp-2);
-      min-width: 0;
-    }
-    .sum-name {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: var(--fs-body);
-      font-weight: 600;
-    }
-    .sum-total {
-      flex: 0 0 auto;
-      font-size: var(--fs-cap);
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .sum-meta {
-      display: flex;
-      gap: var(--sp-3);
       flex-wrap: wrap;
-      color: var(--muted);
+      align-items: baseline;
+      gap: var(--sp-1) var(--sp-2);
+      margin-bottom: var(--sp-2);
+    }
+    .sum-name { font-size: var(--fs-body); font-weight: 600; }
+    .sum-total {
+      margin-inline-start: auto;
       font-size: var(--fs-cap);
-      min-width: 0;
+      color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
-    .sum-meta span {
-      min-width: 0;
+    /* 让相邻日期的同类时长对齐。两侧紧凑、数字优先，百分比仍从原分钟数计算。 */
+    .sum-meta {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--sp-2) var(--sp-1);
+      color: var(--muted);
+      font-size: var(--fs-cap);
+      font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
+    }
+    .sum-meta > :not(.sum-b) { grid-column: 1 / -1; }
+    .sum-b b { display: block; font-weight: 600; }
+    .sum-b.is-zero b { font-weight: 400; }
+    .sum-pct { color: var(--muted); }
+    /* 年视图按月累计时长可达三位小时，先于日明细切两列。 */
+    @container (width < 19em) {
+      .sum-row[data-view="month"] .sum-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @container (width < 18em) {
+      .sum-row { padding-inline: var(--sp-2); }
+      .sum-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @container (max-width: 420px) {
       .entry { padding: 0 var(--sp-3) 0 var(--sp-4); gap: var(--sp-2); }
     }
 
-    .bucket-seg { margin-bottom: 10px; }
-    .record-mode-seg { margin-bottom: var(--sp-3); }
+    /* 英文大字时让归类按整项折行，避免末项溢出可滚动的表单正文。 */
+    .bucket-seg { max-width: 100%; flex-wrap: wrap; }
     /* v1.8.0：记录表单里的两组分段是每条记录都要点的控件——grid 子项默认横向拉满，
        「已发生/计划中」两枚小按钮缩在一条整宽灰带左端；按钮本身只有 26px 高。
        改为按内容宽度靠左，按钮 36px 高、正文小一档字号（与 iOS 分段控件同级）。 */
     .form-sheet-body > .seg { justify-self: start; }
-    :is(.record-mode-seg, .bucket-seg) button {
+    :is(.record-mode-seg, .bucket-seg) button,
+    :where(.interval-editor) .end-mode-seg button {
       min-height: 36px;
       padding: 0 14px;
       font-size: var(--fs-ui);
@@ -2950,6 +3090,7 @@
        同样留位、换桶不跳宽；每个只比原来宽 4px——第一版用行内占位多出 14px，200% 字号
        令牌下 320px 编辑表单横向溢出 5px（R06）。 */
     .bucket-seg button {
+      flex-grow: 1;
       position: relative;
       padding-inline: 22px 10px;
     }
@@ -2970,6 +3111,7 @@
     /* v1.8.0：没有可统计时长的日/月只占一行，退到背景，不与有数据的行抢视线。 */
     .sum-row .ruler-bar { margin-bottom: var(--sp-2); }
     .sum-row.is-empty {
+      min-height: var(--control-h);
       padding-block: 10px;
       background: color-mix(in srgb, var(--card) 55%, transparent);
       box-shadow: none;
@@ -2992,14 +3134,15 @@
        四桶脊色用 --accent/--maintain/--leak/--track，「接通」键用 --maintain（本站无
        独立 green 令牌，维持键的绿即连接色）。无新令牌、无新运行时资产。 */
     .analytics-body { display: flex; flex-direction: column; gap: 6px; }
+    .form-sheet-panel[data-mode="analytics"] .sh-title { white-space: normal; overflow-wrap: anywhere; }
     /* v1.8.1：分析页的周/月/年分段原先给选中项加的是 .on，而 .seg 的选中样式只认 .active
        ——三个按钮看起来一样、不知道当前是哪一期；align-self 在块级父容器里也不生效，分段
        一直贴左。改用 .active，按内容宽度居中，按钮与记录表单分段同为 36px。 */
-    .an-period { display: flex; width: fit-content; margin: 2px auto var(--sp-1); }
+    .an-period { display: flex; flex-wrap: wrap; max-width: 100%; justify-content: center; width: fit-content; margin: 2px auto var(--sp-1); }
     .an-period button { min-height: 36px; padding: 0 var(--sp-4); font-size: var(--fs-ui); }
     .an-period-label { text-align: center; color: var(--muted); font-size: var(--fs-cap); }
 
-    .an-display { text-align: center; padding: 6px var(--sp-1) 2px; }
+    .an-display { overflow-wrap: anywhere; text-align: center; padding: 6px var(--sp-1) 2px; }
     .an-headline {
       font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; /* raw: 展示数字，按版式单定、不进字阶 */
       font-variant-numeric: tabular-nums; color: var(--text);
@@ -3027,6 +3170,7 @@
       padding: var(--sp-3) 2px 6px; width: 100%; max-width: 340px;
     }
     .an-tile {
+      min-width: 0;
       display: flex; flex-direction: column; align-items: center; gap: 7px;
       background: none; border: 0; cursor: pointer; font: inherit; color: inherit; padding: 0;
     }
@@ -3038,7 +3182,7 @@
     .an-tile:active .an-disc { transform: scale(0.93); }
     .an-tile.sel .an-disc { outline: 2px solid var(--accent); outline-offset: 3px; }
     .an-tile:focus-visible .an-disc { outline: 2px solid var(--accent); outline-offset: 3px; }
-    .an-big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); } /* raw: 展示数字，按版式单定、不进字阶 */
+    .an-big { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); } /* raw: 展示数字，按版式单定、不进字阶 */
     .an-big .u { font-size: var(--fs-cap); font-weight: 600; color: var(--muted); margin-left: 1px; }
     .an-disc::after {
       content: ""; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
@@ -3048,7 +3192,7 @@
     .an-disc.maintain::after { background: var(--maintain); }
     .an-disc.leak::after { background: var(--leak); }
     .an-disc.unrec::after { background: var(--track); }
-    .an-cap { font-size: var(--fs-cap); color: var(--muted); text-align: center; line-height: 1.25; max-width: 92px; overflow-wrap: anywhere; }
+    .an-cap { font-size: var(--fs-cap); color: var(--muted); text-align: center; line-height: 1.25; max-width: min(100%, 92px); overflow-wrap: anywhere; }
 
     .an-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 2px 0; min-height: 24px; }
     .an-dots { display: flex; gap: 7px; }
@@ -3069,7 +3213,7 @@
     :is(.chip, .cfg-chip, .cfg-add, .cfg-fold, .an-item-row, .an-occ-row, .an-items-more,
       .what-sug, .undo-btn, .update-btn, .wheel-now-btn, .swipe-action, .hero-switch,
       .an-arrow:not(:disabled), .an-dot, .motto-line):active { opacity: 0.75; }
-    .an-copy-status {
+    .an-copy-status, .backup-status {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -3079,16 +3223,25 @@
     }
 
     /* v1.10.0「做了什么」联想：正文框下最多三条历史事项，单行省略；没有匹配时 hidden。 */
-    .what-suggest { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+    .what-suggest {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: var(--sp-2);
+      border-radius: var(--r-ctl);
+      background: var(--chrome);
+    }
     .what-suggest[hidden] { display: none; }
     .what-sug {
-      display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; min-height: 36px; padding: 0 var(--sp-3);
-      background: var(--input); border: 1px solid var(--border); border-radius: var(--r-pill);
-      font: inherit; font-size: var(--fs-ui); color: var(--text); cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: var(--sp-2); min-width: 0; min-height: var(--control-h);
+      padding: var(--sp-1) var(--sp-3);
+      background: transparent; border: none;
+      font: inherit; font-size: var(--fs-ui-strong); color: var(--text); cursor: pointer;
     }
-    .what-sug:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .what-sug-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .what-sug-tag { flex: none; color: var(--muted); font-size: var(--fs-cap); }
+    .what-sug + .what-sug { border-top: 1px solid var(--border); }
+    .what-sug:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+    .what-sug-text, .what-sug-tag { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .what-sug-tag { flex: none; max-width: 40%; color: var(--muted); font-size: var(--fs-cap); }
     /* v1.14.0 正文自动选标签：正文框下一行灰字「已选中 #X（桶）：为什么」+「不选」。小点与
        chip 同色相（装饰，桶名在文字里）；行高给足 44px，「不选」的扩展命中区不压到正文框。 */
     .auto-tag-note {
@@ -3122,7 +3275,7 @@
     }
     .an-item-row:focus-visible, .an-occ-row:focus-visible, .an-items-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
     .an-item-text { font-size: var(--fs-body); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .an-item-dur { font-size: var(--fs-ui); color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+    .an-item-dur { overflow-wrap: anywhere; font-size: var(--fs-ui); color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
     .an-item-meta { grid-column: 1 / -1; font-size: var(--fs-cap); color: var(--muted); display: flex; align-items: center; gap: var(--sp-1); min-width: 0; overflow-wrap: anywhere; }
     .an-item-caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; transition: transform var(--t-fast); }
     .an-item.open .an-item-caret { transform: rotate(180deg); }
@@ -3132,7 +3285,7 @@
     .an-item-bar-leak i { background: var(--leak); }
     .an-occ { list-style: none; margin: 0 0 var(--sp-2); padding: 0 0 0 var(--sp-3); border-left: 2px solid var(--border); }
     .an-occ-row {
-      display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 44px; align-items: center;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 44px; align-items: center;
       padding: 0 0 0 var(--sp-2); background: none; border: 0; font: inherit; font-size: var(--fs-ui); color: var(--text); cursor: pointer; text-align: left;
     }
     .an-occ-row span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }

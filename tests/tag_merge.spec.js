@@ -111,6 +111,7 @@ test('v85: a merge confirmed against stale counts asks again', async ({ page }) 
   await page.locator('[data-action="confirm-tag-merge"]').click();
   // 没有直接写入，而是按新数据重新问一次。
   await expect(page.locator('[data-role="config-error"]')).toContainText('2 条记录');
+  await expect(page.locator('.cfg-row[data-original-name="Sleep"] .cfg-count')).toHaveText('2 条记录');
   expect((await readConfig(page)).chips.map(c => c.name)).toContain('Sleep');
 });
 
