@@ -3,9 +3,9 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-17，v1.17.0 单日复盘表盘已完成隔离全量回归、主站本地组装与升级离线预演，按维护者明确指示启动正式发布。**
+**最新状态：2026-12-17，[v1.17.0](https://github.com/wowayou/time-logger/releases/tag/v1.17.0)（单日复盘表盘）已正式发布，主站与旧只读站核对通过。**
 
-**最近发布：2026-12-14，[v1.16.7](https://github.com/wowayou/time-logger/releases/tag/v1.16.7) 已正式发布，主站与旧只读站核对通过。** 包含时间选择器修正、快速记录、周期复盘与 [SPEC-020 第三阶段异常恢复](docs/specs/SPEC-020-design-system.md#第三阶段对照)。各阶段真机验证见[验收单](docs/device-acceptance.md)。
+**此前发布：2026-12-14，[v1.16.7](https://github.com/wowayou/time-logger/releases/tag/v1.16.7) 已正式发布，主站与旧只读站核对通过。** 包含时间选择器修正、快速记录、周期复盘与 [SPEC-020 第三阶段异常恢复](docs/specs/SPEC-020-design-system.md#第三阶段对照)。各阶段真机验证见[验收单](docs/device-acceptance.md)。
 
 **此前发布：2026-12-13，[v1.16.3](https://github.com/wowayou/time-logger/releases/tag/v1.16.3) 已在[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)上线。** 以主线 `10a25a6` 为基准，修复损坏数据被覆盖、完整备份读取失败仍输出、导入预览变化后沿用旧选择三个问题。隔离网络全量验收通过。宿主环境首轮 3 项超时的证据边界见 OPEN。真机步骤见[验收单](docs/device-acceptance.md)。
 
@@ -20,6 +20,8 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.17.0 正式发布与两站核对（2026-12-17）**。按维护者明确指示验收后发布，来源 `aa31a77`，`main`、正式 tag 与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.17.0) 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/50073367468)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/50073401485)（镜像提交 `fc79d94`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/50073367128) 均首轮成功。两站线上运行时各 30 项与 tag 逐字节一致，主站 6 个静态页、旧站 43 个文档兼容跳转与 5 个隐藏路径返回 404 全部核对通过。首次运行 `check_help_release.mjs` 在本机 WSL/Linux 网络冷加载等待 15 秒超时（未改脚本、未归并根因）；随后以全新临时 Chromium（`149.0.7827.55`）上下文独立核对两站：`manifest.webmanifest` 为 `1.17.0`、缓存仅有 `timelog-v1.17.0` 并接管页面（主站 7.0s 就绪 / 9.5s 接管，旧站 4.1s / 6.4s），合成数据下切换表盘、点击色段定位对应时间轴行且不打开编辑，断网重载后表盘偏好与新说明词条可见，主站离线新增并二次断网重载保留，旧站新增隐藏、无导入入口且原始数据不变，零页面异常与 HTTP ≥400。未测真机与真实读屏。
 
 - **v1.17.0 单日复盘表盘本地验收（2026-12-17）**。日视图有统计时独立提供「表盘 / 返回摘要」（本机偏好 `timelog.dayDial` 仅认 `1`，不进备份），复用当日完整分段（含短空缺），点击有对应行的色段/计划点只定位时间轴而不打开编辑。本轮基于独立代码审查与双引擎截图复核修复 5 项视觉与交互细节：当前时间指针避开日月图标、加护圈并置于计划点之下、尾段直抵 `now` 取消末缝；外圈标签按「已记录带标题 > 未记录带标题 > 匿名未记录」及同档时长降序排布并朝外锚定；补齐计划点与孤立短段扩展热区；优化圆心排版、15 分钟/整点刻度与动态宽度未记录胶囊；修正聚焦行不透明底色及 320px 大字号细节。中英文主页与隐私政策（列明 `timelog.dayDial`）同步更新。
   - **最终验证**。`tests/v1_17_0_day_dial.spec.js` 双引擎定向 **12/12 通过**；表盘、首屏统计卡、可达性、布局矩阵、按钮与动效关联套件双引擎 **112/112 通过**；隔离网络 Chromium、WebKit 全量（`python3 scripts/test_ui_isolated.py`）**1,571 通过、5 跳过、0 失败、0 重试**（跳过仍为 WebKit 4 项系统关闭与 1 项离线句库预缓存）。`python3 scripts/project_audit.py`、`python3 scripts/confirm_logic_smoke.py`、`npm run typecheck`、两站组装单测 34 项、`git diff --check` 全部通过。回环 Chromium 以 `check_browser_journey.mjs v1.16.7` 验证带数据显式更新至 `timelog-v1.17.0`、断网重开一致与离线新增二次断网重载保留；本地组装主站后，双引擎核对 320/360/390/768px × 中英 × 亮暗 × 常规/200% 字号令牌共 64 组表盘/摘要切换、WCAG 对比度与 44px 热区，及 6 个静态页各 4 档宽度零横向溢出、零控制台错误。未做真机与真实读屏验收。
@@ -167,7 +169,7 @@
 
 ## OPEN
 
-- **v1.17.0 发布中，真机待验**。2026-12-17 维护者指示验收通过后提交并推送发布，正执行发布与两站核对。真机触控（色段/短段/计划点点击与滚动定位）、亮暗/小屏/系统大字、离线重开与真实读屏仍按[验收单](docs/device-acceptance.md#v1170-单日复盘表盘待真机)待验，不能由自动化或上线结果代填。
+- **v1.17.0 已发布，真机待验**。2026-12-17 按维护者指示完成正式发布及两站核对。真机触控（色段/短段/计划点点击与滚动定位）、亮暗/小屏/系统大字、离线重开与真实读屏仍按[验收单](docs/device-acceptance.md#v1170-单日复盘表盘待真机)待验，不能由自动化或上线结果代填。
 
 - **v1.16.7 已发布，真机待验**。2026-12-14 按维护者明确指示完成正式发布及两站核对。设备暂不可用。[验收单](docs/device-acceptance.md)中 v1.16.4 至 v1.16.7 四组待真机，时间选择器重点核对「现在」边缘与滚轮误触、固定结束切换和旋转。真机结果另行补验，不能由本地测试或发布结果代填。
 
