@@ -18,6 +18,7 @@ import {
   TIMELINE_DENSITY_KEY,
   normalizeTimelineDensity,
   HERO_VISUAL_KEY,
+  DAY_DIAL_KEY,
   normalizeHeroVisual,
   dropLegacyUiPreferences,
   VIEW_KEY,
@@ -223,6 +224,20 @@ import {
   function currentHeroVisual() {
     return normalizeHeroVisual(readUiPreference(HERO_VISUAL_KEY));
   }
+  function dayDialEnabled() {
+    return readUiPreference(DAY_DIAL_KEY) === '1';
+  }
+  function locateDialEntry(el) {
+    // Match the actual visible row, including clipped overnight entries and gaps.
+    const row = Array.from(document.querySelectorAll('#timeline .entry')).find(item =>
+      el.dataset.dialId !== undefined ? item.dataset.id === el.dataset.dialId
+        : item.dataset.gapTs === el.dataset.dialGap);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    // Read-only rows have no tab stop. Let them take focus for navigation only.
+    if (!row.hasAttribute('tabindex')) row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+  }
   function toggleHeroVisual() {
     // 从键盘切换时焦点在旧按钮上，重绘后它被替换——把焦点交给新按钮，不让它掉回 body。
     const hadFocus = document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('hero-switch');
@@ -267,7 +282,7 @@ import {
     const segments = buildRangeSegmentsFromEntries(allEntries, start, statEnd, { now, config });
     const timeline = segments.filter(segment => segment.e || segment.mins >= UNRECORDED_GAP_FLOOR_MIN);
     const planned = listPlannedEntries(allEntries, state.selectedDate);
-    return { timeline, planned, totals: summarizeSegments(segments, config) };
+    return { timeline, planned, segments, start, now, totals: summarizeSegments(segments, config) };
   }
   // v1.15.6：current 标出含今天的那一行（周/月列日→今天，年列月→本月），只认本地自然日；
   // 历史周期没有。跨午夜由 dataSignature 里的 today 触发重渲。
@@ -431,8 +446,11 @@ import {
       renderDayHero(day.totals, day.timeline.length || day.planned.length || day.totals.total, {
         isToday,
         segments: day.timeline,
-        dayStart: periodRange('day', state.selectedDate).start,
-        now: new Date(),
+        dayStart: day.start,
+        now: day.now,
+        dial: dayDialEnabled(),
+        allSegments: day.segments,
+        planned: day.planned,
         visual: currentHeroVisual(),
         asOf: nowStr().slice(11, 16)
       });
@@ -449,6 +467,9 @@ import {
         emptyMode: newEntryMode(),
         density: currentTimelineDensity()
       });
+      if (active instanceof HTMLElement && active.matches('.dial-toggle')) {
+        document.querySelector('#ruler .dial-toggle')?.focus({ preventScroll: true });
+      }
       if (focusedEntryId) {
         const row = Array.from(document.querySelectorAll('.entry[data-id][tabindex]'))
           .find(el => el.dataset.id === focusedEntryId);
@@ -501,6 +522,7 @@ import {
         timelineDensity: currentTimelineDensity(),
         // v1.13.0：实际画出的卡片图形（已归一化）；index.html 按同一归一化比对存储。
         heroVisual: currentHeroVisual(),
+        dayDial: dayDialEnabled(),
         today: todayStr()
       }));
     } catch {}
@@ -1173,6 +1195,11 @@ import {
       if (action === 'theme') setThemePref(el.dataset.theme);
       if (action === 'set-density') setTimelineDensity(el.dataset.density);
       if (action === 'toggle-hero-visual') toggleHeroVisual();
+      if (action === 'toggle-day-dial') {
+        saveUiPreference(DAY_DIAL_KEY, el.dataset.dial === '1' ? '1' : null);
+        render();
+      }
+      if (action === 'locate-dial-entry') locateDialEntry(el);
       if (action === 'set-locale') setLocalePref(el.dataset.locale || '');
       if (action === 'view') setView(el.dataset.view);
       if (action === 'shift-period') shiftPeriod(Number(el.dataset.delta || 0));

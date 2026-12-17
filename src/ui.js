@@ -2,7 +2,7 @@
 // Copyright © 2026 wowayou — https://github.com/wowayou/time-logger
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial licensing available on request; contact via the repository above.
-import { fmtMins, fmtPlainMins, hhmm, localDateTimeKey, minsBetweenDates, normalizeTimestamp, parseDateKey, shortDateLabel } from './time.js';
+import { addDays, fmtMins, fmtPlainMins, hhmm, localDateTimeKey, minsBetweenDates, normalizeTimestamp, parseDateKey, shortDateLabel } from './time.js';
 import { dayHeatCells, formatPercent, tagShares, weekHeatCells } from './stats.js';
 import { getLocale, plural, t, tList } from './i18n.js';
 import {
@@ -144,8 +144,187 @@ export function renderDayHero(totals, hasItems, opts = {}) {
     el.innerHTML = `<p class="muted-note">${text}</p>`;
     return;
   }
+  if (opts.dial) {
+    el.innerHTML = dayDialHtml(totals, opts);
+    return;
+  }
   const detail = visual === 'detail' && dayStart ? dayHeatHtml(dayHeatCells(heatSpans(segments), dayStart, now)) : '';
-  el.innerHTML = heroCard(totals, isToday ? t('hero.jobToday') : t('hero.job'), [isToday && asOf ? t('hero.asOf', { time: asOf }) : ''], { visual, kind: 'heat', detail });
+  el.innerHTML = heroCard(totals, isToday ? t('hero.jobToday') : t('hero.job'), [isToday && asOf ? t('hero.asOf', { time: asOf }) : ''], { visual, kind: 'heat', detail, day: true });
+}
+
+function dialToggle(open) {
+  const label = open ? t('hero.dialClose') : t('hero.dialOpen');
+  return `<button class="dial-toggle" type="button" data-action="toggle-day-dial" data-dial="${open ? 0 : 1}">${esc(label)}</button>`;
+}
+
+// Geometry in a 360-unit coordinate system (with horizontal breathing room in viewBox).
+// One turn is the actual local day, so a repeated hour occupies its own arc and a skipped
+// hour doesn't create an unlogged gap.
+function dayDialHtml(totals, { dayStart, now, isToday, segments, allSegments, planned }) {
+  const span = +addDays(dayStart, 1) - +dayStart;
+  const turn = date => (+date - +dayStart) / span;
+  const coords = (fraction, radius) => {
+    const angle = fraction * 2 * Math.PI;
+    return [180 + radius * Math.sin(angle), 180 - radius * Math.cos(angle)];
+  };
+  const point = (fraction, radius) => coords(fraction, radius).map(n => n.toFixed(2));
+  const line = (f, r1, r2) => `M${point(f, r1)}L${point(f, r2)}`;
+  const textWidth = (str, size) => Array.from(str).reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? size * 0.56 : size * 0.96), 0);
+  const minorTicks = [];
+  const majorTicks = [];
+  const cardinalLabels = [];
+  const labels = [];
+  const occupied = [];
+  const hours = [];
+  const reserveBox = (x1, y1, x2, y2) => {
+    if (x1 < -12 || x2 > 372 || y1 < 8 || y2 > 352) return false;
+    if (occupied.some(p => x1 < p.x2 + 2 && x2 > p.x1 - 2 && y1 < p.y2 + 2 && y2 > p.y1 - 2)) return false;
+    occupied.push({ x1, y1, x2, y2 });
+    return true;
+  };
+  function placeCardinal(f, text) {
+    const angle = f * 2 * Math.PI;
+    const s = Math.sin(angle);
+    const anchor = s > 0.5 ? 'start' : s < -0.5 ? 'end' : 'middle';
+    const r = anchor === 'middle' ? 153 : 134;
+    const [x, y] = coords(f, r);
+    const w = textWidth(text, 12);
+    const x1 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+    reserveBox(x1, y - 6.5, x1 + w, y + 6.5);
+    const anchorAttr = anchor === 'middle' ? '' : ` text-anchor="${anchor}"`;
+    cardinalLabels.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" dy=".35em"${anchorAttr}>${esc(text)}</text>`);
+  }
+  function placeLabel(f, text, bucket, attrs) {
+    const angle = f * 2 * Math.PI;
+    const s = Math.sin(angle);
+    // Keep labels horizontal and anchored outward from the ring so they stay clear
+    // of the arc and of 00:00 / 12:00 without ever moving to a different time.
+    const anchor = s > 0.1 ? 'start' : s < -0.1 ? 'end' : 'middle';
+    const r = anchor === 'middle' ? 148 : 135 + (1 - Math.abs(s)) * 3;
+    const [x, y] = coords(f, r);
+    const w = textWidth(text, 13);
+    const x1 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+    if (!reserveBox(x1, y - 7, x1 + w, y + 7)) return;
+    const anchorAttr = anchor === 'middle' ? '' : ` text-anchor="${anchor}"`;
+    labels.push(`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" dy=".35em" data-b="${bucket}"${anchorAttr}${attrs}>${esc(text)}</text>`);
+  }
+  for (let ms = 0; ms < span; ms += 15 * 60000) {
+    const time = new Date(+dayStart + ms);
+    const hour = time.getMinutes() === 0;
+    const major = hour && time.getHours() % 6 === 0;
+    if (hour) majorTicks.push(line(ms / span, 108, major ? 99 : 102));
+    else minorTicks.push(line(ms / span, 108, 105));
+    if (major) placeCardinal(ms / span, hhmm(time));
+    else if (hour && time.getHours() % 3 === 0) {
+      const [x, y] = point(ms / span, 91);
+      hours.push(`<text x="${x}" y="${y}" dy=".35em">${hhmm(time).slice(0, 2)}</text>`);
+    }
+  }
+
+  // Include short gaps in the picture and total. Only link to rows that exist.
+  const visible = new Set(segments);
+  const tail = allSegments[allSegments.length - 1];
+  const currentGap = isToday && tail?.isOngoing && tail.unrecorded && !tail.e?.what?.trim()
+    ? t('hero.dialGap', { dur: fmtMins(tail.mins) }) : '';
+  let unloggedCount = 0;
+  const locate = entry => ` data-action="locate-dial-entry" data-dial-id="${esc(entry.id)}"`;
+  const labelCandidates = [];
+  const segMeta = allSegments.map((seg, idx) => {
+    const from = turn(seg.start), to = turn(seg.end);
+    if (seg.unrecorded) unloggedCount += 1;
+    const bucket = seg.unrecorded ? 'unrecorded' : seg.bucket;
+    const attrs = seg.e ? locate(seg.e) : visible.has(seg)
+      ? ` data-action="locate-dial-entry" data-dial-gap="${localDateTimeKey(seg.start)}"` : '';
+    const middle = (from + to) / 2;
+    const nextSeg = allSegments[idx + 1];
+    const hasFollowing = Boolean(nextSeg && +nextSeg.start === +seg.end) || (to === 1 && allSegments.length > 1);
+    const gap = !hasFollowing || to - from === 1 ? 0 : Math.min(1.6, (to - from) * 150);
+    if (seg.mins >= 20 && !(currentGap && seg === tail)) {
+      const rawTitle = seg.e?.what?.trim() || '';
+      const title = rawTitle || fmtMins(seg.mins);
+      const limit = /^[\x00-\x7f]+$/.test(title) ? 8 : 4;
+      const chars = Array.from(title);
+      const short = chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : title;
+      const tier = !seg.unrecorded && rawTitle ? 0 : rawTitle ? 1 : 2;
+      labelCandidates.push({ tier, mins: seg.mins, middle, short, bucket, attrs });
+    }
+    return { seg, from, to, middle, bucket, attrs, gap };
+  });
+  // Prioritise logged entries and longer blocks before unlogged gap durations.
+  labelCandidates.sort((a, b) => a.tier - b.tier || b.mins - a.mins);
+  for (const item of labelCandidates) placeLabel(item.middle, item.short, item.bucket, item.attrs);
+
+  const arcs = segMeta.map(({ from, to, middle, bucket, attrs, gap }) => {
+    // Two half-arcs also cover a single entry lasting the full day.
+    const d = `M${point(from, 120)}A120 120 0 0 1 ${point(middle, 120)}A120 120 0 0 1 ${point(to, 120)}`;
+    // Enlarge the radial hit area without making tiny segments cover their neighbours.
+    const hit = attrs ? `<path class="dial-hit" d="${d}"${attrs}/>` : '';
+    return `<path class="dial-segment" data-b="${bucket}" d="${d}" stroke-dasharray="${Math.max(0, (to - from) * 240 * Math.PI - gap)} 800"${attrs}/>${hit}`;
+  }).join('');
+  // Boost tap target for isolated short clickable segments without crowding adjacent slices.
+  const shortHits = segMeta.map((item, idx) => {
+    if (!item.attrs || item.seg.mins >= 20) return '';
+    const prev = segMeta[idx - 1];
+    const next = segMeta[idx + 1];
+    const prevGap = prev ? (item.middle - prev.middle) * 240 * Math.PI : 24;
+    const nextGap = next ? (next.middle - item.middle) * 240 * Math.PI : 24;
+    const radius = Math.min(11, Math.min(prevGap, nextGap) * 0.45);
+    if (radius < 6) return '';
+    const [mx, my] = point(item.middle, 120);
+    return `<circle class="dial-seg-hit" cx="${mx}" cy="${my}" r="${radius.toFixed(1)}"${item.attrs}/>`;
+  }).join('');
+  const markers = planned.map(e => {
+    const [x, y] = point(turn(new Date(e.ts)), 120);
+    const attrs = locate(e);
+    return `<circle class="dial-plan" cx="${x}" cy="${y}" r="4.5"${attrs}/><circle class="dial-plan-hit" cx="${x}" cy="${y}" r="14"${attrs}/>`;
+  }).join('');
+  const main = isToday ? t('hero.jobToday') : t('hero.job');
+  const total = fmtPlainMins(totals.job);
+  const secondary = [t('hero.leak') + ' ' + fmtPlainMins(totals.leak),
+    t('hero.maintain', { dur: fmtPlainMins(totals.maintain) })].join(' · ');
+  const unlogged = fmtPlainMins(totals.unrecorded);
+  const missing = unloggedCount > 1 ? t('hero.dialUnlogged', { dur: unlogged, n: unloggedCount })
+    : t('hero.unrecorded', { dur: unlogged });
+  const current = isToday ? t('timeline.now', { time: hhmm(now) }) : '';
+  const summary = [main, total, secondary, missing, current].filter(Boolean).join(' · ');
+  const valueSize = total.length >= 8 ? 28 : 32;
+  const secSize = secondary.length > 26 ? 10.5 : secondary.length > 21 ? 11.5 : 12.5;
+  const pillFont = textWidth(missing, 12.5) > 142 ? (textWidth(missing, 11.5) > 142 ? 10.5 : 11.5) : 12.5;
+  const pillW = Math.max(96, Math.min(166, Math.ceil(textWidth(missing, pillFont) + 24)));
+  const centerShift = current ? 0 : 10;
+  const nowLine = isToday ? line(turn(now), 107, 131) : '';
+  return `<div class="day-hero dial-hero">
+    <div class="dial-heading">${t('hero.dialTitle')}${dialToggle(true)}</div>
+    <div class="dial-face" role="img" aria-label="${esc(summary)}">
+      <svg viewBox="-14 0 388 360" font-size="13" aria-hidden="true" focusable="false">
+        <circle class="dial-track" cx="180" cy="180" r="120"/>
+        <path class="dial-ticks" d="${minorTicks.join('')}"/>
+        <path class="dial-ticks-major" d="${majorTicks.join('')}"/>
+        <g class="dial-hours" font-size="12">${hours.join('')}</g>
+        ${arcs}${shortHits}
+        ${nowLine ? `<path class="dial-now-halo" d="${nowLine}"/><path class="dial-now" d="${nowLine}"/>` : ''}
+        ${markers}
+        <g class="dial-cardinals" font-size="12">${cardinalLabels.join('')}</g>
+        <g class="dial-labels">${labels.join('')}</g>
+        <g class="dial-center" transform="translate(180 0)">
+          <path class="dial-moon" d="M0 79a7 7 0 1 0 7 9A7 7 0 0 1 0 79"/>
+          <g transform="translate(0 ${centerShift})">
+            <text y="122" font-size="13">${esc(main)}</text>
+            <text y="160" class="dial-value" font-size="${valueSize}">${esc(total)}</text>
+            <text y="188" font-size="${secSize}">${esc(secondary)}</text>
+            <rect class="dial-pill" x="${(-pillW / 2).toFixed(1)}" y="198" width="${pillW}" height="24" rx="12"/>
+            <text y="214.5" font-size="${pillFont}">${esc(missing)}</text>
+            ${current ? `<text class="dial-time" y="244" font-size="13.5">${esc(current)}</text>` : ''}
+          </g>
+          <circle class="dial-sun" cy="269" r="4"/>
+          <path class="dial-rays" d="M0 260v2M0 276v2M-9 269h2M7 269h2M-6 263l1 1M5 274l1 1M6 263l-1 1M-5 274l-1 1"/>
+        </g>
+      </svg>
+    </div>
+    ${totals.pending ? `<span class="dial-note">${esc(t('hero.pending', { dur: fmtMins(totals.pending) }))}</span>` : ''}
+    ${currentGap ? `<span class="dial-gap">${esc(currentGap)}</span>` : ''}
+    <span class="dial-note">${planned.length ? t('hero.dialPlans') : t('hero.dialHint')}</span>
+  </div>`;
 }
 
 // v1.13.0 首屏卡片的图形切换（维护者看过对比图选定）：比例条 ⇄ 分布图，日 / 周为热力格、
@@ -245,7 +424,7 @@ function heroCard(totals, label, extraAux, switchable = null) {
           <div class="hero-label">${t('hero.leak')}</div>
           <div class="hero-leak">${fmtPlainMins(totals.leak)}</div>
         </div>
-        ${switchable ? heroSwitch(switchable) : ''}
+        ${switchable ? `<div class="hero-tools">${switchable.day ? dialToggle(false) : ''}${heroSwitch(switchable)}</div>` : ''}
       </div>
       ${switchable && switchable.visual === 'detail' && switchable.detail
         ? `<div class="hero-visual" data-action="toggle-hero-visual">${switchable.detail}</div>`
@@ -560,7 +739,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.16.7';
+export const APP_VERSION = '1.17.0';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};

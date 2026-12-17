@@ -82,6 +82,7 @@ export function normalizeTimelineDensity(value) {
 // 月 / 年为标签环形图）；日周月年共用一个选择。设备偏好，不进备份；只认 'detail'，
 // 缺失或非法＝比例。取代 v1.12.0 的 timelog.dayHeat（时间轴底部热力条开关），旧键在
 // 启动时删除（dropLegacyUiPreferences）。
+export const DAY_DIAL_KEY = 'timelog.dayDial';
 export const HERO_VISUAL_KEY = 'timelog.heroVisual';
 export const LEGACY_DAY_HEAT_KEY = 'timelog.dayHeat';
 // v1.16.2：「上次打开日」自 v21（2026-06-30）起只写不读——跨日回到今天的读取那时已删，

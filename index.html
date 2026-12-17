@@ -340,6 +340,7 @@
         || snapshot.timelineDensity !== (localStorage.getItem('timelog.timelineDensity') === 'double' ? 'full'
           : ['single', 'full', 'scaled'].includes(localStorage.getItem('timelog.timelineDensity'))
             ? localStorage.getItem('timelog.timelineDensity') : 'full')
+        || snapshot.dayDial !== (localStorage.getItem('timelog.dayDial') === '1')
         // v1.13.0：首屏卡片图形门（与 storage.normalizeHeroVisual 一致：只有 'detail' 是分布图）。
         || snapshot.heroVisual !== (localStorage.getItem('timelog.heroVisual') === 'detail' ? 'detail' : 'ratio')) {
         setSnapshotState('rejected:state');

@@ -1197,10 +1197,13 @@
        热力格轨道一律 minmax(0,1fr)：格子是正方形，让内容撑轨道会在窄屏把整块撑出卡片
        （v1.11.0 原型在 320px 踩过）。 */
     .day-hero { position: relative; }
-    .hero-switch {
+    .hero-tools {
+      display: flex;
       position: absolute;
       top: -16px;
       right: -8px;
+    }
+    .hero-switch, .dial-toggle {
       display: flex;
       align-items: center;
       min-height: var(--control-h);
@@ -1215,8 +1218,73 @@
       white-space: nowrap;
       cursor: pointer;
     }
-    .hero-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--r-sm); }
+    .dial-toggle:focus-visible, .hero-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--r-sm); }
     .hero-bar[data-action], .hero-visual { cursor: pointer; }
+    .dial-hero { gap: 0; }
+    .dial-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      column-gap: var(--sp-2);
+      margin: -12px -8px 0 0;
+      font-size: var(--fs-ui);
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .dial-heading .dial-toggle { margin-left: auto; }
+    .dial-face { width: min(100%, 400px); align-self: center; }
+    .dial-face svg {
+      display: block;
+      width: 100%;
+      text-anchor: middle;
+      font-variant-numeric: tabular-nums;
+      fill: var(--muted);
+    }
+    .dial-track, .dial-segment { stroke-width: 12; fill: none; stroke: var(--track); }
+    .dial-ticks { stroke: var(--faint); stroke-opacity: .38; fill: none; }
+    .dial-ticks-major { stroke: var(--faint); stroke-opacity: .82; stroke-width: 1.2; fill: none; }
+    .dial-face [data-b="job"] { color: var(--accent); }
+    .dial-face [data-b="maintain"] { color: var(--maintain); }
+    .dial-face [data-b="leak"] { color: var(--leak); }
+    .dial-face [data-b="unrecorded"] { color: var(--muted); }
+    .dial-hit { stroke: transparent; fill: none; stroke-width: 34; }
+    .dial-seg-hit, .dial-plan-hit { fill: transparent; }
+    .dial-segment { stroke: currentColor; }
+    .dial-segment[data-b="unrecorded"] { stroke-opacity: .65; }
+    .dial-plan { stroke: var(--text); stroke-width: 2; fill: var(--card); }
+    .dial-face [data-action] { cursor: pointer; }
+    @media (hover: hover) {
+      .dial-segment:has(+ .dial-hit:hover) { stroke-width: 16; }
+      .dial-plan:has(+ .dial-plan-hit:hover) { stroke-width: 3; }
+    }
+    .app:has(.dial-face) .entry:focus { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+    .dial-now-halo { stroke: var(--card); stroke-width: 5.5; stroke-linecap: round; pointer-events: none; }
+    .dial-now { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+    .dial-hours { fill: var(--faint); }
+    .dial-cardinals { fill: var(--muted); }
+    .dial-labels { color: var(--muted); }
+    .dial-labels text { fill: currentColor; }
+    .dial-value { font-weight: 700; fill: var(--text); }
+    .dial-pill { fill: var(--chrome); stroke: var(--border); stroke-width: 0.75; }
+    .dial-time { fill: var(--accent); font-weight: 600; }
+    .dial-sun { fill: var(--leak); }
+    .dial-rays { stroke: var(--leak); stroke-width: 1.5; }
+    .dial-gap { font-size: var(--fs-ui); text-align: center; margin-bottom: var(--sp-1); }
+    .dial-note { font-size: var(--fs-cap); color: var(--muted); text-align: center; }
+    /* 表盘按容器等比缩放，放大字号时另排一行可换行的统计文字。 */
+    @container (width < 18em) {
+      .dial-face::after {
+        content: attr(aria-label);
+        display: block;
+        font-size: var(--fs-ui-strong);
+        line-height: 1.4;
+        color: var(--text);
+        text-align: center;
+        margin-bottom: var(--sp-2);
+        overflow-wrap: anywhere;
+      }
+    }
     .hero-heat { display: grid; gap: 2px var(--sp-2); }
     .hero-heat.hh-week { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
     .hh-row, .hh-axis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 4px; }
@@ -3211,7 +3279,7 @@
        同款的变淡；静止态像素不变（截图对照 0 差异）。已有自己按下态的（fab、an-tile、
        hdr-action-btn、start-time-trigger、dt-* 等）不在此列。 */
     :is(.chip, .cfg-chip, .cfg-add, .cfg-fold, .an-item-row, .an-occ-row, .an-items-more,
-      .what-sug, .undo-btn, .update-btn, .wheel-now-btn, .swipe-action, .hero-switch,
+      .what-sug, .undo-btn, .update-btn, .wheel-now-btn, .swipe-action, .hero-switch, .dial-toggle,
       .an-arrow:not(:disabled), .an-dot, .motto-line):active { opacity: 0.75; }
     .an-copy-status, .backup-status {
       position: absolute;
