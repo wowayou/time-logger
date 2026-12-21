@@ -3364,3 +3364,151 @@
     @media (prefers-reduced-motion: reduce) {
       .an-disc, .ruler-bar div, .import-group-head::after { transition: none; }
     }
+
+    /* === v1.18.0 可选立体质感（html[data-surface="tactile"]） ===
+       默认关闭（零视觉与几何变化）。用户在「更多 → 质感」选「立体」时开启：
+       20px 卡片圆角 + 瓷白/顶光包边 + 凹槽分段与输入井 + 实体翻页拨片 + 收敛版立体主按钮；
+       遵守 D6/v56 连续时间轴红线（.log 不加外阴影、保持不透明底与 4px 竖脊，首屏卡不加渐变光晕）
+       与无障碍对比度门禁（零 background-image，纯 box-shadow 表达立体光影）。 */
+    html[data-surface="tactile"] {
+      --r-ctl: 14px;
+      --r-card: 20px;
+      --r-sheet: 26px;
+      --top-light: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 0 0 1px rgba(255,255,255,0.025);
+      --well-shadow: inset 0 1.5px 3px rgba(0,0,0,0.42);
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-surface="tactile"]:not([data-theme="dark"]) {
+        --bg: #eef0f5;
+        --card: #ffffff;
+        --chrome: #f6f7fb;
+        --input: #e5e8f0;
+        --track: #dce0ea;
+        --border: rgba(20,24,38,0.075);
+        --shadow-1: 0 1px 2px rgba(16,24,40,0.055), 0 4px 10px -2px rgba(16,24,40,0.055);
+        --shadow-2: 0 1px 2px rgba(16,24,40,0.045), 0 8px 20px -4px rgba(16,24,40,0.065), 0 18px 34px -12px rgba(16,24,40,0.06);
+        --shadow-3: 0 8px 20px rgba(16,24,40,0.09), 0 28px 64px -8px rgba(16,24,40,0.16);
+        --top-light: inset 0 0 0 1.5px #ffffff;
+        --well-shadow: inset 0 1px 2.5px rgba(16,24,40,0.065), inset 0 0 0 1px rgba(16,24,40,0.03);
+      }
+    }
+    html[data-surface="tactile"][data-theme="light"] {
+      --bg: #eef0f5;
+      --card: #ffffff;
+      --chrome: #f6f7fb;
+      --input: #e5e8f0;
+      --track: #dce0ea;
+      --border: rgba(20,24,38,0.075);
+      --shadow-1: 0 1px 2px rgba(16,24,40,0.055), 0 4px 10px -2px rgba(16,24,40,0.055);
+      --shadow-2: 0 1px 2px rgba(16,24,40,0.045), 0 8px 20px -4px rgba(16,24,40,0.065), 0 18px 34px -12px rgba(16,24,40,0.06);
+      --shadow-3: 0 8px 20px rgba(16,24,40,0.09), 0 28px 64px -8px rgba(16,24,40,0.16);
+      --top-light: inset 0 0 0 1.5px #ffffff;
+      --well-shadow: inset 0 1px 2.5px rgba(16,24,40,0.065), inset 0 0 0 1px rgba(16,24,40,0.03);
+    }
+    html[data-surface="tactile"][data-theme="dark"] {
+      --top-light: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 0 0 1px rgba(255,255,255,0.025);
+      --well-shadow: inset 0 1.5px 3px rgba(0,0,0,0.42);
+    }
+    html[data-surface="tactile"] .ruler {
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-2), var(--top-light);
+    }
+    html[data-surface="tactile"] :is(.log, .now-strip) {
+      box-shadow: var(--top-light);
+    }
+    html[data-surface="tactile"] .log > .entry.planned:first-child::before,
+    html[data-surface="tactile"] .log > :first-child > .entry.planned::before {
+      top: 14px;
+    }
+    html[data-surface="tactile"] .seg {
+      border-color: transparent;
+      box-shadow: var(--well-shadow);
+    }
+    html[data-surface="tactile"] .view-tabs {
+      background: var(--input);
+    }
+    html[data-surface="tactile"] .seg button.active {
+      box-shadow: var(--shadow-1), var(--top-light);
+    }
+    html[data-surface="tactile"] :is(.inp, .form-time-row, .dt-trigger, .wheel-picker) {
+      box-shadow: var(--well-shadow);
+    }
+    html[data-surface="tactile"] .inp:focus {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+    html[data-surface="tactile"] .nav-btn {
+      background: var(--chrome);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-1), var(--top-light);
+      transition: transform var(--t-fast), box-shadow var(--t-fast), background var(--t-fast);
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-surface="tactile"]:not([data-theme="dark"]) .nav-btn {
+        background: var(--card);
+      }
+    }
+    html[data-surface="tactile"][data-theme="light"] .nav-btn {
+      background: var(--card);
+    }
+    html[data-surface="tactile"] .nav-btn:active {
+      opacity: 1;
+      transform: scale(0.97);
+      box-shadow: var(--well-shadow);
+    }
+    /* 收敛版立体主按钮：顶缘细白光脊 + 底缘微暗厚度 + 克制同色投影。 */
+    html[data-surface="tactile"] .fab {
+      border: 1px solid color-mix(in srgb, var(--accent) 84%, #ffffff);
+      box-shadow:
+        inset 0 1px 0.5px rgba(255,255,255,0.40),
+        inset 0 -2px 3px rgba(18,12,52,0.22),
+        0 3px 10px rgba(0,0,0,0.42),
+        0 8px 20px -4px color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-surface="tactile"]:not([data-theme="dark"]) .fab {
+        border-color: color-mix(in srgb, var(--accent) 82%, #000000);
+        box-shadow:
+          inset 0 1px 0.5px rgba(255,255,255,0.32),
+          inset 0 8px 12px -8px rgba(255,255,255,0.10),
+          inset 0 -2px 3px rgba(14,8,48,0.18),
+          0 2px 4px color-mix(in srgb, var(--accent) 18%, transparent),
+          0 8px 18px -4px color-mix(in srgb, var(--accent) 30%, transparent);
+      }
+    }
+    html[data-surface="tactile"][data-theme="light"] .fab {
+      border-color: color-mix(in srgb, var(--accent) 82%, #000000);
+      box-shadow:
+        inset 0 1px 0.5px rgba(255,255,255,0.32),
+        inset 0 8px 12px -8px rgba(255,255,255,0.10),
+        inset 0 -2px 3px rgba(14,8,48,0.18),
+        0 2px 4px color-mix(in srgb, var(--accent) 18%, transparent),
+        0 8px 18px -4px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+    html[data-surface="tactile"] .fab:active {
+      transform: scale(0.97);
+      box-shadow:
+        inset 0 1px 2px rgba(14,8,48,0.22),
+        0 2px 8px -2px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    html[data-surface="tactile"] .an-disc {
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-2), var(--top-light);
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-surface="tactile"]:not([data-theme="dark"]) .an-disc {
+        background: var(--card);
+      }
+    }
+    html[data-surface="tactile"][data-theme="light"] .an-disc {
+      background: var(--card);
+    }
+    html[data-surface="tactile"] .form-sheet-panel {
+      box-shadow: var(--shadow-3), var(--top-light);
+    }
+    html[data-surface="tactile"] .cell-group {
+      border: 1px solid var(--border);
+      box-shadow: var(--top-light);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html[data-surface="tactile"] .nav-btn { transition: none; }
+    }

@@ -15,6 +15,8 @@ import {
   RECORD_MODE_KEY,
   SELECTED_DATE_KEY,
   THEME_KEY,
+  SURFACE_KEY,
+  normalizeSurface,
   TIMELINE_DENSITY_KEY,
   normalizeTimelineDensity,
   HERO_VISUAL_KEY,
@@ -190,6 +192,14 @@ import {
   function getSysPref() {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
+  function currentSurface() {
+    return normalizeSurface(readUiPreference(SURFACE_KEY));
+  }
+  function syncMetaThemeColor(themePref = readUiPreference(THEME_KEY) || 'auto', surface = currentSurface()) {
+    const effective = themePref === 'auto' ? getSysPref() : themePref;
+    const lightBg = surface === 'tactile' ? '#eef0f5' : '#eceef3';
+    document.getElementById('meta-theme-color').setAttribute('content', effective === 'light' ? lightBg : '#0e0f13');
+  }
   function applyTheme(pref) {
     const html = document.documentElement;
     if (pref === 'auto') {
@@ -197,10 +207,24 @@ import {
     } else {
       html.setAttribute('data-theme', pref);
     }
-    const effective = pref === 'auto' ? getSysPref() : pref;
-    document.getElementById('meta-theme-color').setAttribute('content', effective === 'light' ? '#eceef3' : '#0e0f13');
+    syncMetaThemeColor(pref, currentSurface());
     document.querySelectorAll('#theme-seg button').forEach(btn => {
       const selected = btn.dataset.theme === pref;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
+  }
+  function applySurface(value = currentSurface()) {
+    const surface = normalizeSurface(value);
+    const html = document.documentElement;
+    if (surface === 'tactile') {
+      html.setAttribute('data-surface', 'tactile');
+    } else {
+      html.removeAttribute('data-surface');
+    }
+    syncMetaThemeColor(readUiPreference(THEME_KEY) || 'auto', surface);
+    document.querySelectorAll('#surface-seg button').forEach(btn => {
+      const selected = btn.dataset.surface === surface;
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-pressed', String(selected));
     });
@@ -248,6 +272,11 @@ import {
   function setThemePref(pref) {
     saveUiPreference(THEME_KEY, pref);
     applyTheme(pref);
+  }
+  function setSurfacePref(value) {
+    const surface = normalizeSurface(value);
+    saveUiPreference(SURFACE_KEY, surface);
+    applySurface(surface);
   }
 
   // SPEC-014 §2：语言开关只出现在「更多」sheet 里，切换时该 sheet本身没有任何
@@ -1193,6 +1222,7 @@ import {
       if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
       const action = el.dataset.action;
       if (action === 'theme') setThemePref(el.dataset.theme);
+      if (action === 'surface') setSurfacePref(el.dataset.surface);
       if (action === 'set-density') setTimelineDensity(el.dataset.density);
       if (action === 'toggle-hero-visual') toggleHeroVisual();
       if (action === 'toggle-day-dial') {
@@ -1733,6 +1763,7 @@ import {
     persistState();
 
     applyTheme(readUiPreference(THEME_KEY) || 'auto');
+    applySurface(currentSurface());
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     if (mq.addEventListener) mq.addEventListener('change', () => applyTheme(readUiPreference(THEME_KEY) || 'auto'));
     // v53：命中快照则跳过首轮渲染（恢复节点保持同一 DOM，不闪）。v56 补版本门：

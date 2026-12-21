@@ -10,6 +10,8 @@ import {
   BUCKET_ORDER,
   defaultMotto,
   THEME_KEY,
+  SURFACE_KEY,
+  normalizeSurface,
   TIMELINE_DENSITY_KEY,
   normalizeTimelineDensity,
   bucketForTag,
@@ -739,7 +741,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.17.0';
+export const APP_VERSION = '1.18.0';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};
@@ -822,6 +824,9 @@ function renderMoreSheet(opts = {}) {
   const themePref = readUiPreference(THEME_KEY) || 'auto';
   const themeBtn = (value, label) =>
     `<button type="button" data-action="theme" data-theme="${value}" class="${themePref === value ? 'active' : ''}" aria-pressed="${themePref === value}" aria-label="${t('theme.aria', { label })}">${label}</button>`;
+  const surfacePref = normalizeSurface(readUiPreference(SURFACE_KEY));
+  const surfaceBtn = (value, label) =>
+    `<button type="button" data-action="surface" data-surface="${value}" class="${surfacePref === value ? 'active' : ''}" aria-pressed="${surfacePref === value}" aria-label="${esc(t('surface.aria', { label }))}">${esc(label)}</button>`;
   // SPEC-014 §2：语言开关，紧邻主题，同款三选一 seg；'' ＝跟随系统。active 态
   // 按**存储的偏好**（loadLocalePref，'' 也算一种偏好）判定，不是按当前生效
   // locale——与主题的 themePref 判定同一逻辑。
@@ -854,6 +859,11 @@ function renderMoreSheet(opts = {}) {
         <div class="cell-row"><span>${t('more.theme')}</span>
           <div class="seg theme-seg" id="theme-seg" role="group" aria-label="${t('more.themeAria')}">
             ${themeBtn('auto', t('theme.auto'))}${themeBtn('light', t('theme.light'))}${themeBtn('dark', t('theme.dark'))}
+          </div>
+        </div>
+        <div class="cell-row"><span>${t('more.surface')}</span>
+          <div class="seg theme-seg" id="surface-seg" role="group" aria-label="${t('more.surfaceAria')}">
+            ${surfaceBtn('flat', t('surface.flat'))}${surfaceBtn('tactile', t('surface.tactile'))}
           </div>
         </div>
         <div class="cell-row"><span>${t('more.timeline')}</span>

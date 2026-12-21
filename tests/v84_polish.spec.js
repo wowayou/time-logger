@@ -23,7 +23,9 @@ test('v84: the more sheet keeps 9 rows; backup and ops move one level down', asy
   // 两项依旧下钻到二级页，主面板只多这两条只读入口。v1.8.1 维护者裁定把「时间轴」行布局
   // 切换放在「更多」里、与主题并列（一行分段控件），11→12；备份与运维仍在二级页（下方断言不变）。
   // v1.12.0 加过一行「全天热力条」开关（12→13）；v1.13.0 改为统计卡片右上角切换，开关移除，13→12。
-  await expect(page.locator('.more-body .cell-btn, .more-body .cell-row')).toHaveCount(12);
+  // v1.18.0 新增「质感（默认/立体）」行，紧邻主题，12→13；备份与运维仍在二级页。
+  await expect(page.locator('.more-body .cell-btn, .more-body .cell-row')).toHaveCount(13);
+  await expect(page.locator('.more-body #surface-seg')).toHaveCount(1);
   await expect(page.locator('.more-body #density-seg')).toHaveCount(1);
   await expect(page.locator('.more-body a[href*="eigentime.org/support"]')).toHaveCount(1);
   await expect(page.locator('.more-body [data-action="open-analytics"]')).toHaveCount(1);

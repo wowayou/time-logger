@@ -206,7 +206,7 @@ async function scaleFonts(page, factor) {
 
 async function moreRows(page) {
   await page.locator('[data-action="open-more"]').click();
-  await expect(page.locator('#form-sheet .cell-row')).toHaveCount(3);
+  await expect(page.locator('#form-sheet .cell-row')).toHaveCount(4);
   return page.locator('#form-sheet .cell-row').evaluateAll(rows => rows.map(row => {
     const label = row.querySelector(':scope > span');
     const seg = row.querySelector('.theme-seg');
@@ -218,11 +218,11 @@ async function moreRows(page) {
 }
 
 for (const locale of ['zh', 'en']) {
-  test(`⑤ 200% 字号令牌 320px（${locale}）：「更多」三行标题单行、分段不出面板、选项可点`, async ({ page }) => {
+  test(`⑤ 200% 字号令牌 320px（${locale}）：「更多」四行标题单行、分段不出面板、选项可点`, async ({ page }) => {
     await bootLocale(page, { locale, width: 320, height: 700 });
     await scaleFonts(page, 2);
     const rows = await moreRows(page);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     for (const r of rows) {
       expect(r.labelLines, r.label).toBe(1);
       expect(r.segInside, r.label).toBe(true);

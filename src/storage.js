@@ -63,9 +63,15 @@ function readObjectChecked(key, valid) {
 
 export const CONFIG_KEY = 'timelog.config';
 export const THEME_KEY = 'timelog.theme';
+export const SURFACE_KEY = 'timelog.surface';
 export const VIEW_KEY = 'timelog.view';
 export const SELECTED_DATE_KEY = 'timelog.selectedDate';
 export const RECORD_MODE_KEY = 'timelog.recordMode';
+
+/** @param {string | null | undefined} value @returns {'flat' | 'tactile'} */
+export function normalizeSurface(value) {
+  return value === 'tactile' ? 'tactile' : 'flat';
+}
 // v1.8.1：日视图时间轴行布局，设备偏好，不进备份。v1.8.2 起为全文 / 单行 / 按时长比例：
 // 「全文」取代 v1.8.1 的「两行」并成为默认（维护者 2026-11-18 选定）。存量的 'double'
 // 按「全文」读，不改写存储；缺失或非法值同样按默认「全文」。
