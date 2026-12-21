@@ -3,7 +3,7 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-21，v1.18.0（可选立体质感）已完成本地全量门禁验收，尚未提交或发布；线上最新已发布版本仍为 [v1.17.0](https://github.com/wowayou/time-logger/releases/tag/v1.17.0)。**
+**最新状态：2026-12-21，[v1.18.0](https://github.com/wowayou/time-logger/releases/tag/v1.18.0)（可选立体质感）已正式发布，主站与旧只读站核对通过。**
 
 **此前发布：2026-12-17，[v1.17.0](https://github.com/wowayou/time-logger/releases/tag/v1.17.0)（单日复盘表盘）已正式发布，主站与旧只读站核对通过。**
 
@@ -22,6 +22,8 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.18.0 正式发布与两站核对（2026-12-21）**。按维护者明确指示发布，来源 `7d82e2e`，`main`、正式 tag 与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.18.0) 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/50815401069)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/50815468297)（镜像提交 `2ab6c28`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/50815401255) 均首轮成功。两站线上运行时各 30 项（共 60/60）与 tag 逐字节一致，主站 6 个静态页（含新增 `timelog.surface` 说明的中英文隐私政策）与源码逐字节一致，旧站 5 个隐藏路径均返回 404。两站各用全新临时 Chromium（`149.0.7827.55`）上下文跑通 `scripts/check_help_release.mjs`（版本 `1.18.0`、缓存仅有 `timelog-v1.18.0` 并接管页面、断网重载与说明问答展开返回通过）；另独立验证线上开启「更多 → 质感 → 立体」（20px 圆角生效）、主站断网重载保持立体质感、离线新增记录并二次断网重载保留，旧站新增入口隐藏、无导入入口且立体质感切换可用，全程零页面异常与 HTTP ≥400。未测真机与真实读屏。
 
 - **v1.18.0 可选立体质感本地验收（2026-12-21）**。「更多 → 质感」新增「默认 / 立体」二选一（本机偏好 `timelog.surface` 仅认 `'tactile'`，默认关闭零变化、不进备份，首绘同步 `data-surface` 与亮色 `meta[name="theme-color"]`）。开启后启用 20px 卡片圆角（`--r-ctl: 14px`、`--r-card: 20px`、`--r-sheet: 26px`）、瓷白/顶光包边、凹槽分段与输入井、亮色纯白翻页拨片与收敛版立体「记一条」主按钮，亮暗主题通用；时间轴 `.log` 保持贴地无外投影与 4px 竖脊，首屏卡不加右上角柔光，新加位移过渡在减少动效下关闭。中英文隐私政策、`README.md`、《使用与理念》与 `CLAUDE.md` 同步更新。
   - **最终验证**。`tests/v1_18_0_tactile_surface.spec.js` 双引擎定向 **6/6 通过**；隔离网络 Chromium、WebKit 全量（`python3 scripts/test_ui_isolated.py`）**1,577 通过、5 跳过、0 失败、0 重试**（11.2 分钟）。`python3 scripts/project_audit.py`、`python3 scripts/confirm_logic_smoke.py`、`npm run typecheck`、两站组装单测 34 项、`git diff --check` 全部通过。回环 Chromium 以 `check_browser_journey.mjs v1.17.0` 验证带数据显式更新至 `timelog-v1.18.0`、断网重开一致与离线新增二次断网重载保留。未做真机与真实读屏验收。
