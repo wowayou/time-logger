@@ -3517,7 +3517,7 @@
 
     /* 深空只接管宽屏。表单在 .app 之外，展开后沿用原对话框。 */
     .desktop-frame { display: contents; }
-    .spectrum-key, .dock-tip, .dock-heading, .form-sheet-panel .dock-save { display: none; }
+    .spectrum-key, .empty-clock, .dock-tip, .dock-heading, .form-sheet-panel .dock-save { display: none; }
     .help-body .glass-start { display: none; }
     html[data-desktop="glass"] {
       color-scheme: dark;
@@ -3569,7 +3569,9 @@
         box-shadow: var(--top-light), 0 24px 80px #0004;
       }
       .desktop-frame:has(.docked) { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); }
-      .app, .app > div:has(> .tl-head) { display: contents; }
+      /* display:contents 的 .app 没有可测宽度，让日期导航查询真实的桌面容器。 */
+      .app { display: contents; container-type: normal; }
+      .app > div:has(> .tl-head) { display: contents; }
       .hdr, .view-box { grid-area: 1 / 1 / 2 / -1; align-self: stretch; }
       .hdr, .ruler, .docked .form-sheet-panel {
         background: var(--glass);
@@ -3593,7 +3595,10 @@
       .date-nav { grid-area: 1 / 1; width: fit-content; max-width: 100%; justify-self: center; gap: var(--sp-1); }
       .period-today-badge { margin-left: var(--sp-2); }
       .nav-btn { background: transparent; border-radius: var(--r-pill); font-size: var(--fs-title); }
-      #today-btn { font-size: var(--fs-ui); padding-inline: var(--sp-2); background: var(--border); }
+      #today-btn {
+        font-size: var(--fs-ui); padding-inline: var(--sp-3); color: var(--accent);
+        background: var(--accent-bg); border-color: var(--border);
+      }
       .view-tabs, .bucket-seg { border-radius: var(--r-pill); background: #050e1c59; box-shadow: inset 0 1px 3px #0004, 0 1px #fff1; }
       .view-tabs button { min-width: var(--control-h); }
       :is(.view-tabs, .bucket-seg) button { border-radius: var(--r-pill); }
@@ -3682,8 +3687,41 @@
       .e-tag { color: var(--muted); }
       .tl-now { padding: 0 var(--sp-2); }
       .list-fade { display: none; }
-      body:has(.docked) #add-btn, .desktop-frame:has(.docked) .empty-tip { display: none; }
-      .desktop-frame:has(.docked) .dock-tip { display: block; padding: var(--sp-5); border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--muted); }
+      .desktop-frame:has(.docked) #add-btn { display: none; }
+      /* 空白日只保留一处说明。共用原新增按钮，计划、只读和可写范围仍由 renderChrome 决定。 */
+      .desktop-frame:has(.empty-day) {
+        margin-bottom: var(--sp-5);
+        .tl-head, #timeline, .fab-sub { display: none; }
+        .ruler {
+          grid-area: 5 / 1; align-self: center; text-align: center;
+          margin: 0; padding: clamp(40px, 9vh, 96px) var(--sp-4) var(--sp-5);
+          background: none; border: none; box-shadow: none; backdrop-filter: none;
+        }
+        .muted-note { color: var(--text); font-size: calc(var(--fs-input) * 1.5); font-weight: 600; }
+        .fab {
+          grid-area: 6 / 1; justify-self: center; position: static; z-index: 0;
+          min-height: 48px; padding-inline: var(--sp-6); justify-content: center;
+        }
+        .motto-line { grid-row: 7; margin-top: var(--sp-6); }
+      }
+      .empty-clock {
+        display: flex; align-items: center; gap: var(--sp-5); margin: 0 auto var(--sp-5);
+        max-width: 460px; color: var(--accent);
+      }
+      .empty-clock svg {
+        width: 60px; height: 60px; fill: none; stroke: currentColor; stroke-width: 1.25;
+        stroke-linecap: round; filter: drop-shadow(0 0 10px #78abff80);
+      }
+      .empty-clock::before, .empty-clock::after {
+        content: ''; flex: 1; height: 32px;
+        background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 40px),
+                    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px) left center / 100% 40% no-repeat;
+        mask-image: linear-gradient(90deg, #000a, transparent);
+      }
+      .empty-clock::before { transform: scaleX(-1); }
+      .desktop-frame:has(.docked) .dock-tip { display: block; margin-top: var(--sp-2); color: var(--muted); }
+      .desktop-frame:has(.docked) .ruler:has(.empty-day) { padding-block: var(--sp-5); }
+      .desktop-frame:has(.empty-day) .docked { margin-top: var(--sp-5); }
       .docked {
         position: sticky; inset: auto; top: calc(var(--sp-4) + var(--cross-tab-height, 0px));
         grid-area: 5 / 2; padding: 0; z-index: 1; min-width: 0;
@@ -3729,7 +3767,7 @@
         #timeline { grid-area: 6 / 1 / 7 / -1; }
         .docked { grid-area: 6 / 1 / 7 / -1; margin-top: var(--sp-4); position: static; }
         .desktop-frame:has(.docked) .tl-head { grid-column: 1 / -1; }
-        .desktop-frame:has(.docked) .dock-tip { display: none; }
+        .desktop-frame:has(.docked) .ruler:has(.empty-day) { display: none; }
         .desktop-frame:has(.docked) #timeline { grid-row: 7; margin-top: var(--sp-4); }
       }
       @media (hover: hover) and (pointer: fine) {

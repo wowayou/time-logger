@@ -71,6 +71,7 @@ export function esc(s) {
 
 export function iconSvg(name) {
   const icons = {
+    clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12L16 14.5"/>',
     edit: '<path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>',
     trash: '<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path>',
     // 「···」更多按钮：三个零长度、round linecap 的描边线段各画成一个圆点——沿用
@@ -142,9 +143,16 @@ export function renderRuler(totals, hasItems, view, opts = {}) {
 export function renderDayHero(totals, hasItems, opts = {}) {
   const el = document.getElementById('ruler');
   const { isToday = false, asOf = '', segments = [], dayStart = null, now = new Date(), visual = 'ratio' } = opts;
-  if (!hasItems || !totals.total) {
-    const text = (hasItems && !totals.total) ? t('hero.planOnly') : t('hero.emptyDay');
-    el.innerHTML = `<p class="muted-note">${text}</p>`;
+  if (!hasItems) {
+    el.innerHTML = `<div class="empty-day">
+      <div class="empty-clock" aria-hidden="true">${iconSvg('clock')}</div>
+      <p class="muted-note">${t('hero.emptyDay')}</p>
+      <div class="dock-tip">${t('desktop.empty')}</div>
+    </div>`;
+    return;
+  }
+  if (!totals.total) {
+    el.innerHTML = `<p class="muted-note">${t('hero.planOnly')}</p>`;
     return;
   }
   if (opts.dial) {
@@ -553,7 +561,7 @@ export function renderTimeline(items, opts = {}) {
   if (!allItems.length) {
     const tip = readOnly || emptyMode === 'none' ? t('timeline.emptyOtherDay')
       : emptyMode === 'plan' ? t('timeline.emptyPlan') : t('timeline.emptyToday');
-    el.innerHTML = `<div class="empty-tip">${tip}</div><div class="dock-tip">${t('desktop.empty')}</div>`;
+    el.innerHTML = `<div class="empty-tip">${tip}</div>`;
     return;
   }
   // R6（v47）：点整卡即编辑（删除在编辑 sheet 内）。卡片 div 带 data-action（click
@@ -742,7 +750,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.19.0';
+export const APP_VERSION = '1.19.1';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};

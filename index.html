@@ -158,14 +158,12 @@
     <div id="timeline"></div>
   </div>
 </div>
-</div>
-
-<!-- R2+FAB（v47）：入口合并为右下角悬浮「记一条」（原嵌入横条 + 切换活动）。保留
-     id=add-btn（启动门闩/测试引用）。副文案由 renderChrome 按续记起点动态填。 -->
+<!-- 和记录台一样留在 .app 快照外。深空空白日把同一个新增按钮排进面板。 -->
 <button class="fab" id="add-btn" type="button" data-action="open-form" hidden data-i18n-aria="chrome.fabLogAria" aria-label="记一条新的时间记录">
   <span class="fab-main" data-i18n="chrome.fabLog">＋ 记一条</span>
   <span class="fab-sub" data-role="fab-sub"></span>
 </button>
+</div>
 <div class="list-fade" id="list-fade" aria-hidden="true" hidden></div>
 
 <script>

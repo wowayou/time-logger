@@ -2,7 +2,7 @@
 
 > Status: active · 已上线，可日常使用；进度与待办见 [STATUS.md](STATUS.md)
 >
-> Release: v1.19.0（可选桌面深空布局）。发布状态见 [STATUS.md](STATUS.md)。
+> Release: v1.19.1（桌面深空布局空白日排版修正）。发布状态见 [STATUS.md](STATUS.md)。
 >
 > Updated: 2026-12-27
 >
