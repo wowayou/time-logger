@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>时间尺 · 深空流光玻璃｜桌面 UI 原型 · 示例数据</title>
+  <style>
+    :root {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-size: clamp(100%, min(1.59vw, 2.15vh), 137.5%);
+      --ink: #f7f9ff;
+      --soft: #c2cbd7;
+      --edge: #deedff21;
+      --rim: inset 0 1px #fff1, inset 1px 0 #fff1;
+      --shade: 0 .35rem .9rem #01041438;
+      --focus: #b0d5ff;
+      --pill: 99rem;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse 48% 68% at 93% 21%, #112e36 0%, #0b1b22 42%, transparent 84%),
+        radial-gradient(ellipse 53% 76% at 14% 92%, #101c32 0%, transparent 80%), #03060c;
+      font-variant-numeric: tabular-nums;
+    }
+    h1, h2, p { margin: 0; }
+    button, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; background: none; border: none; padding: 0; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    .grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .038; z-index: 1; }
+    main {
+      container-type: inline-size;
+      width: min(100%, 52.375rem);
+      min-width: 0;
+      display: grid;
+      gap: 1.3125rem;
+      padding: 1.6875rem;
+      border-radius: 1.625rem;
+      border: 1px solid transparent;
+      background:
+        radial-gradient(ellipse 43% 75% at 100% 45%, #2360715c, transparent 90%) padding-box,
+        radial-gradient(ellipse 50% 62% at 6% 94%, #27385877, transparent 94%) padding-box,
+        linear-gradient(120deg, #171b24, #11151c 55%, #141821) padding-box,
+        linear-gradient(135deg, #fff6, #c2e1ff24 39%, #a8dded4d 72%, #fff3) border-box;
+      box-shadow: inset 0 0 3rem #ffffff04, 0 1.5rem 5rem #0003;
+    }
+    .glass {
+      border: 1px solid var(--edge);
+      background: linear-gradient(165deg, #fff2, #edf4ff0d 51%, #eaf7ff17);
+      box-shadow: var(--rim), var(--shade);
+      backdrop-filter: blur(1.2rem);
+    }
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: .125rem .5rem;
+      border-radius: var(--pill);
+      background-image: radial-gradient(ellipse 48% 100% at 18% 0%, #fff1, transparent), linear-gradient(110deg, #fff2, #ffffff0f);
+    }
+    h1 { display: flex; align-items: center; gap: .5rem; padding-left: .25rem; font-size: 1.0625rem; letter-spacing: .025em; }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 1.625rem;
+      aspect-ratio: 1;
+      border-radius: .5rem;
+      color: #e4ebf9;
+      background: linear-gradient(145deg, #d4dbff33, #a3b2d228);
+      box-shadow: var(--rim), 0 0 .8rem #bdd9ff24;
+    }
+    svg:not(.grain) { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    time { font-size: .9375rem; color: var(--soft); }
+    .views { justify-self: end; display: flex; align-items: center; padding: 0 .1875rem; position: relative; font-size: .8125rem; color: var(--soft); }
+    .views::before {
+      content: "";
+      position: absolute;
+      inset: .3125rem 0;
+      background: #040b1959;
+      box-shadow: inset 0 1px 3px #0005, 0 1px #fff1;
+      border-radius: var(--pill);
+    }
+    .views button { min-height: max(44px, 2.75rem); min-width: 3.125rem; position: relative; }
+    .views span { position: relative; margin-inline: .3125rem; color: #a0aabc; }
+    .views button::before, .tags button::before {
+      content: "";
+      position: absolute;
+      inset: .5rem 0;
+      border-radius: var(--pill);
+      z-index: -1;
+    }
+    .views button, .tags button { isolation: isolate; }
+    button[aria-pressed="true"] { color: white; font-weight: 600; }
+    .tags button[aria-pressed="true"]::before { border: 1px solid var(--focus); }
+    button[aria-pressed="true"]::before {
+      background: linear-gradient(115deg, #b2c4ef47, #c7e1ff38);
+      box-shadow: var(--rim), inset 0 0 0 1px #c3deff96, 0 0 .75rem #94bbff42;
+    }
+    .overview {
+      border-radius: 1.125rem;
+      padding: 1.5rem 1.3125rem 1.25rem;
+      background-image: radial-gradient(ellipse 62% 125% at 4% -15%, #fff1, transparent),
+                        radial-gradient(ellipse 37% 70% at 90% 100%, #bbfaff12, transparent),
+                        linear-gradient(166deg, #ffffff20, #ffffff0b 54%, #ffffff18);
+    }
+    .headline { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .875rem; }
+    .total { font-size: 3rem; font-weight: 600; word-spacing: .06em; line-height: 1.06; text-shadow: 0 1px 8px #fff1; }
+    .caption { margin-top: .25rem; color: var(--soft); font-size: .8125rem; font-weight: 400; line-height: 1.25; }
+    .live {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      border-radius: var(--pill);
+      padding: .5rem .8125rem;
+      font-size: .8125rem;
+      line-height: 1.35;
+      background: linear-gradient(115deg, #b7d5ff45, #c4deef30);
+      box-shadow: var(--rim), inset 0 0 0 1px #b7dcff36, 0 0 1.1rem #7bbaff35;
+    }
+    .live::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: #c1dcff; box-shadow: 0 0 .625rem #8fbcff; }
+    .spectrum { display: grid; grid-template-columns: 219fr 178fr 144fr 213fr; gap: .1875rem; margin-top: 1.25rem; }
+    .band { display: grid; gap: .5rem; color: var(--soft); font-size: .8125rem; line-height: 1.25; }
+    .band::before {
+      content: "";
+      height: .875rem;
+      border-radius: .0625rem;
+      box-shadow: inset 0 0 0 1px #ffffff42, inset 0 1px 4px #fff5, 0 0 .7rem var(--glow);
+    }
+    .mainline::before { background: linear-gradient(95deg, #407eea, #649cf9 50%, #96c3ff); --glow: #408bff9c; border-radius: var(--pill) 0 0 var(--pill); }
+    .maintain::before { background: linear-gradient(95deg, #42a69e, #54c9ac 55%, #91e3b9); --glow: #3dfbbb63; }
+    .drift::before { background: linear-gradient(95deg, #b79b72, #eed8b5 65%, #f1e3c8); --glow: #ffd29873; border-radius: 0 .3125rem .3125rem 0; }
+    .unlogged::before {
+      border-radius: 0 var(--pill) var(--pill) 0;
+      background: repeating-linear-gradient(90deg, transparent 0 1.5rem, #ccdeff38 1.5rem calc(1.5rem + 1px)) left center / 100% 45% no-repeat, #d7e6ff18;
+      box-shadow: inset 0 0 0 1px #cedfff26, inset 0 1px 3px #fff1;
+    }
+    .band strong { display: none; color: var(--ink); font-size: 1rem; }
+    .review .band strong { display: block; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(16.375rem, 1fr); gap: 1.3125rem; }
+    .timeline { display: grid; align-content: start; gap: .6875rem; }
+    .entry, .gap { font-size: .9375rem; border-radius: .875rem; }
+    .entry {
+      display: grid;
+      grid-template-columns: .3125rem 1fr auto;
+      gap: .25rem .6875rem;
+      text-align: left;
+      align-content: center;
+      min-height: 4.0625rem;
+      padding: .625rem .875rem .625rem .8125rem;
+      line-height: 1.3;
+      font-weight: 600;
+      background-image: radial-gradient(ellipse 52% 95% at 0 0, #c3dcff15, transparent), linear-gradient(115deg, #e9eeff17, #ffffff12 65%, #ffffff16);
+    }
+    .entry::before {
+      content: "";
+      grid-row: span 2;
+      margin-block: .0625rem;
+      border-radius: var(--pill);
+      background: var(--rail);
+      box-shadow: 0 0 .7rem var(--glow), inset 1px 0 #fff5;
+    }
+    .blue { --rail: linear-gradient(#a5caff, #598fff); --glow: #529bffab; }
+    .mint { --rail: linear-gradient(#9de9c6, #72cec9 43%, #5189f9); --glow: #78d8ff85; }
+    .ice { --rail: linear-gradient(#e0e8ee, #8c9caf); --glow: #bacbe06e; }
+    .range { grid-column: 2 / -1; color: var(--soft); font-size: .8125rem; font-weight: 400; }
+    .gap {
+      min-height: max(44px, 2.625rem);
+      border: 1px dashed #c6d9f061;
+      border-radius: .6875rem;
+      background: #e2ecff0e;
+      color: var(--soft);
+      font-size: .875rem;
+    }
+    .timeline [aria-current] { border-color: var(--focus); box-shadow: 0 0 1rem #8fbcff26; }
+    .composer {
+      position: sticky;
+      top: 1rem;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 1rem;
+      border-radius: 1.125rem;
+      background-image: radial-gradient(ellipse 95% 68% at 0 0, #ffffff18, transparent), linear-gradient(125deg, #e3eaff25, #d8f0ff12 52%, #ffffff21);
+    }
+    .composer h2 { display: flex; align-items: center; justify-content: space-between; font-size: 1rem; line-height: 1.5; margin: 0 -12px .6875rem 0; font-weight: 600; }
+    .compose-icon { width: 44px; height: 44px; margin-block: -10px; position: relative; display: grid; place-items: center; color: var(--soft); }
+    .compose-icon::after {
+      content: attr(data-tip);
+      position: absolute;
+      right: 0;
+      bottom: 100%;
+      white-space: nowrap;
+      padding: .25rem .625rem;
+      background: #101823;
+      border-radius: .5rem;
+      font-size: .8125rem;
+      visibility: hidden;
+    }
+    .compose-icon:focus-visible::after { visibility: visible; }
+    textarea {
+      resize: vertical;
+      display: block;
+      width: 100%;
+      min-height: 5rem;
+      flex: 1 0 auto;
+      padding: .5rem .625rem;
+      background: #050a1391;
+      box-shadow: inset 0 1px 4px #0003, 0 1px #fff1;
+      border: 1px solid #cce0ff59;
+      border-radius: .5625rem;
+      line-height: 1.45;
+    }
+    textarea::placeholder { color: #adb8c8; font-size: .8125rem; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0 .4375rem; margin: .1875rem 0 -.125rem; }
+    .tags button, .period {
+      position: relative;
+      min-width: 44px;
+      color: var(--soft);
+      font-size: .75rem;
+      padding-inline: .5rem;
+      line-height: 1.5rem;
+    }
+    .tags button { min-height: max(44px, 2.75rem); }
+    .tags button::before { inset: .625rem 0; }
+    .tags button[aria-pressed="false"]::before, .period { background: #dfeaff12; border-radius: var(--pill); box-shadow: inset 0 0 0 1px #e1eeff21, 0 1px 2px #0002; }
+    .period { align-self: start; }
+    .save {
+      margin: .75rem 0 -.25rem;
+      min-height: max(44px, 2.75rem);
+      position: relative;
+      isolation: isolate;
+      font-size: .9375rem;
+      font-weight: 600;
+      color: #101d34;
+    }
+    .save::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: .25rem 0;
+      border-radius: var(--pill);
+      background: linear-gradient(110deg, #77aaff, #b6d2ff 46%, #fafaff);
+      box-shadow: inset 0 1px 3px #fffb, inset 0 0 0 1px #fff4, 0 0 1.1rem #78abff70, 0 .25rem .75rem #0108194d;
+    }
+    [role="status"]:not(:empty) { margin-top: .75rem; color: #e3edff; font-size: .8125rem; }
+    @media (hover: hover) {
+      button:hover { filter: brightness(1.16); }
+      .timeline button:hover { border-color: #ddedff73; }
+      .compose-icon:hover::after { visibility: visible; transition: visibility 0s .8s; }
+    }
+    button:active { opacity: .8; }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: filter .16s, border-color .16s; }
+    }
+    /* 仅桌面稿；窗口过窄或放大时按阅读顺序排，避免裁切。 */
+    @media (max-width: 54rem) {
+      body { padding: .75rem; }
+      main { padding: 1rem; gap: 1rem; }
+      .workspace { gap: 1rem; }
+    }
+    @container (max-width: 35rem) {
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .composer { position: static; }
+      header { grid-template-columns: auto auto; border-radius: 1rem; }
+      time { grid-row: 2; grid-column: span 2; text-align: center; padding: .5rem; }
+      .overview { padding: 1rem; }
+      .band strong { font-size: .8125rem; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="grain" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch"/></filter>
+    <pattern id="film" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" filter="url(#noise)"/></pattern>
+    <rect width="100%" height="100%" fill="url(#film)"/>
+  </svg>
+  <main>
+    <header class="glass">
+      <h1><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-6.36 2.64M9 6l3 6 2-2"/></svg></span>时间尺</h1>
+      <time datetime="2026-12-26">12月26日 周六</time>
+      <div class="views" role="group" aria-label="视图">
+        <button aria-pressed="true">今日</button><span aria-hidden="true">/</span><button aria-pressed="false" id="review">复盘</button>
+      </div>
+    </header>
+    <section class="overview glass" aria-label="今日概览">
+      <div class="headline">
+        <div><p class="total">3h 39m</p><h2 class="caption">今日主线</h2></div>
+        <p class="live">正在做 · 整理资料 · 54m</p>
+      </div>
+      <div class="spectrum">
+        <div class="band mainline">主线<strong>3h 39m</strong></div>
+        <div class="band maintain">维持<strong>2h 58m</strong></div>
+        <div class="band drift">偏航<strong>2h 24m</strong></div>
+        <div class="band unlogged">未记录<strong>3h 33m</strong></div>
+      </div>
+    </section>
+    <div class="workspace">
+      <section class="timeline" aria-label="最近记录">
+        <button class="entry glass blue"><span>整理资料</span><span>54m</span><span class="range">11:40 – 12:34</span></button>
+        <button class="gap"><span class="range">11:00–11:40</span> 补记 40m</button>
+        <button class="entry glass mint"><span>阅读参考材料</span><span>1h 15m</span><span class="range">09:45 – 11:00</span></button>
+        <button class="entry glass ice"><span>写作提纲</span><span>1h 30m</span><span class="range">08:15 – 09:45</span></button>
+      </section>
+      <section class="composer glass" aria-labelledby="mode">
+        <h2><span id="mode">记一条</span>
+          <button class="compose-icon" aria-label="新建记录" data-tip="新建记录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-9M10 14l.6-2.6L19 3l2 2-8.4 8.4z"/></svg></button>
+        </h2>
+        <textarea rows="2" aria-label="做了什么" placeholder="写下刚才做的事…" autocomplete="off"></textarea>
+        <div class="tags" role="group" aria-label="标签">
+          <button aria-pressed="false">写作</button><button aria-pressed="false">阅读</button><button aria-pressed="false">吃饭</button><button aria-pressed="false">刷手机</button>
+        </div>
+        <span class="period">12:34 — 至今</span>
+        <button class="save">保存记录</button>
+        <p role="status"></p>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    // 仅预览界面状态；示例时间线固定，不接入应用模块或浏览器存储。
+    const views = document.querySelectorAll('.views button');
+    const tags = document.querySelectorAll('.tags button');
+    const text = document.querySelector('textarea');
+    const status = document.querySelector('[role="status"]');
+    const drafts = new Map();
+    let current = null;
+
+    function select(buttons, chosen) {
+      for (const button of buttons) button.setAttribute('aria-pressed', button === chosen);
+    }
+    for (const view of views) view.onclick = () => {
+      select(views, view);
+      document.querySelector('.overview').classList.toggle('review', view.id === 'review');
+    };
+    for (const tag of tags) tag.onclick = () => {
+      select(tags, tag.ariaPressed === 'true' ? null : tag);
+      status.textContent = '';
+    };
+    function compose(row) {
+      drafts.set(current, { text: text.value, tag: document.querySelector('.tags [aria-pressed="true"]') });
+      current?.removeAttribute('aria-current');
+      current = row;
+      current?.setAttribute('aria-current', 'true');
+      document.querySelector('#mode').textContent = !row ? '记一条' : row.matches('.gap') ? '补记' : '编辑记录';
+      document.querySelector('.period').textContent = row?.querySelector('.range').textContent ?? '12:34 — 至今';
+      const draft = drafts.get(row);
+      text.value = draft?.text ?? (row?.matches('.entry') ? row.firstElementChild.textContent : '');
+      select(tags, draft?.tag);
+      status.textContent = '';
+      text.focus();
+    }
+    document.querySelector('.compose-icon').onclick = () => compose(null);
+    for (const row of document.querySelectorAll('.timeline button')) row.onclick = () => compose(row);
+    text.oninput = () => { status.textContent = ''; };
+    document.querySelector('.save').onclick = () => {
+      const empty = !text.value.trim();
+      status.textContent = empty ? '请先写下做了什么。' : '仅供界面预览，记录未保存。';
+      if (empty) text.focus();
+    };
+  </script>
+</body>
+</html>

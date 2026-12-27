@@ -64,6 +64,7 @@ function readObjectChecked(key, valid) {
 export const CONFIG_KEY = 'timelog.config';
 export const THEME_KEY = 'timelog.theme';
 export const SURFACE_KEY = 'timelog.surface';
+export const DESKTOP_GLASS_KEY = 'timelog.desktopGlass';
 export const VIEW_KEY = 'timelog.view';
 export const SELECTED_DATE_KEY = 'timelog.selectedDate';
 export const RECORD_MODE_KEY = 'timelog.recordMode';

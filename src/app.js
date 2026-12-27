@@ -16,6 +16,7 @@ import {
   SELECTED_DATE_KEY,
   THEME_KEY,
   SURFACE_KEY,
+  DESKTOP_GLASS_KEY,
   normalizeSurface,
   TIMELINE_DENSITY_KEY,
   normalizeTimelineDensity,
@@ -195,10 +196,39 @@ import {
   function currentSurface() {
     return normalizeSurface(readUiPreference(SURFACE_KEY));
   }
+  // 不支持嵌套选择器和 :has 时不能把新建面板挂成侧栏，否则旧的全屏遮罩会挡住应用。
+  const desktopWidth = window.matchMedia(CSS.supports('selector(&:has(*))') ? '(min-width: 960px)' : 'not all');
+  function glassActive() {
+    return document.documentElement.dataset.desktop === 'glass';
+  }
+  function applyDesktop() {
+    const glass = readUiPreference(DESKTOP_GLASS_KEY) === '1';
+    if (desktopWidth.matches && glass) document.documentElement.dataset.desktop = 'glass';
+    else delete document.documentElement.dataset.desktop;
+    for (const btn of document.querySelectorAll('#desktop-seg button')) {
+      const active = btn.dataset.layout === (glass ? 'glass' : 'classic');
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    applySurface();
+    scheduleDayDock();
+  }
+  // 等当前的渲染、面板切换或关闭全部结束，避免编辑打开时的中途 render 重入新建。
+  let dockScheduled = false;
+  function scheduleDayDock() {
+    if (dockScheduled || (!glassActive() && !sheetController.isDocked())) return;
+    dockScheduled = true;
+    queueMicrotask(() => {
+      dockScheduled = false;
+      const wanted = glassActive() && state.view === 'day' && state.selectedDate === todayStr()
+        && newEntryMode() === 'log' && !document.getElementById('add-btn').hidden;
+      sheetController.syncDayDock(wanted);
+    });
+  }
   function syncMetaThemeColor(themePref = readUiPreference(THEME_KEY) || 'auto', surface = currentSurface()) {
     const effective = themePref === 'auto' ? getSysPref() : themePref;
     const lightBg = surface === 'tactile' ? '#eef0f5' : '#eceef3';
-    document.getElementById('meta-theme-color').setAttribute('content', effective === 'light' ? lightBg : '#0e0f13');
+    document.getElementById('meta-theme-color').setAttribute('content', glassActive() ? '#050910' : effective === 'light' ? lightBg : '#0e0f13');
   }
   function applyTheme(pref) {
     const html = document.documentElement;
@@ -217,7 +247,7 @@ import {
   function applySurface(value = currentSurface()) {
     const surface = normalizeSurface(value);
     const html = document.documentElement;
-    if (surface === 'tactile') {
+    if (surface === 'tactile' && !glassActive()) {
       html.setAttribute('data-surface', 'tactile');
     } else {
       html.removeAttribute('data-surface');
@@ -456,6 +486,7 @@ import {
 
   // --- Render ---
   function render() {
+    scheduleDayDock();
     // Closing a sheet restores its source row before this render replaces the
     // timeline; minute ticks can replace a keyboard-focused row as well. Keep
     // that same existing row focused, never redirect focus from a form/control.
@@ -483,7 +514,8 @@ import {
         visual: currentHeroVisual(),
         asOf: nowStr().slice(11, 16)
       });
-      renderNowStrip(day.timeline, isToday, config);
+      // 「正在做」也是编辑入口。只读站保留时间轴上的时长，不展示可点击的状态条。
+      renderNowStrip(day.timeline, isToday && !isLegacyOrigin(), config);
       renderTimeline(day.timeline, {
         sheetEditId,
         config,
@@ -1001,6 +1033,7 @@ import {
 
   // 用户取消 ≠ 写入成功收尾 ≠ 跳到某天：后两者不经过此入口。
   function cancelCurrentSheet() {
+    if (sheetController.isDocked()) return false;
     const mode = sheetController.getSheetMode();
     if (!mode || document.getElementById('form-sheet').classList.contains('sheet-closing')) return false;
     if (mode === 'delete-confirm') cancelDelete();
@@ -1013,6 +1046,8 @@ import {
 
   const sheetController = createSheetController({
     cancelCurrentSheet,
+    scheduleDayDock,
+    desktopWidth,
     state,
     load,
     loadSnapshotChecked,
@@ -1223,6 +1258,11 @@ import {
       const action = el.dataset.action;
       if (action === 'theme') setThemePref(el.dataset.theme);
       if (action === 'surface') setSurfacePref(el.dataset.surface);
+      if (action === 'desktop') {
+        saveUiPreference(DESKTOP_GLASS_KEY, el.dataset.layout === 'glass' ? '1' : '0');
+        applyDesktop();
+      }
+      if (action === 'expand-record') sheetController.expandRecord();
       if (action === 'set-density') setTimelineDensity(el.dataset.density);
       if (action === 'toggle-hero-visual') toggleHeroVisual();
       if (action === 'toggle-day-dial') {
@@ -1346,6 +1386,10 @@ import {
       if (e.key === 'Escape' && !e.defaultPrevented && cancelCurrentSheet()) e.preventDefault();
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         if (sheetEditId) { sheetController.commitEdit(sheetEditId); return; }
+        if (sheetController.isDocked()) {
+          if (!document.getElementById('form-sheet').contains(e.target)) return;
+          e.preventDefault();
+        }
         if (sheetController.isFormOpen()) sheetController.saveEntry();
       }
     });
@@ -1361,6 +1405,9 @@ import {
       // 配置改桶、句库改句和 clear() 也会使派生界面过期；有表单时仍只提示、不重绘。
       if (e.storageArea !== localStorage || !['timelog.v1', 'timelog.config', 'timelog.quotes', null].includes(e.key)) return;
       if (e.key !== 'timelog.quotes') cancelUndoForConflict();
+      if (sheetController.isDocked() && !sheetController.dockInUse()) {
+        sheetController.closeFormSheet({ restoreFocus: false });
+      }
       if (sheetEditId || sheetController.isFormOpen() || sheetController.getSheetMode()) {
         showCrossTabBanner(true);
       } else {
@@ -1598,7 +1645,8 @@ import {
 
   function refreshLiveClock() {
     if (document.hidden) return;
-    if (sheetEditId || sheetController.isFormOpen() || sheetController.getSheetMode()) return;
+    if (!sheetController.isDocked() && (sheetEditId || sheetController.isFormOpen() || sheetController.getSheetMode())) return;
+    if (sheetController.isDocked() && !document.getElementById('cross-tab-banner').hidden) return;
     const signature = dataSignature();
     if (signature === lastIntervalSignature) return;
     // P35：WebKit 无 scroll anchoring，#timeline 整块替换的瞬间文档变矮，窗口滚动
@@ -1763,7 +1811,13 @@ import {
     persistState();
 
     applyTheme(readUiPreference(THEME_KEY) || 'auto');
-    applySurface(currentSurface());
+    applyDesktop();
+    desktopWidth.addEventListener?.('change', () => {
+      applyDesktop();
+      if (sheetController.getSheetMode() === 'more' && !document.querySelector('#form-sheet.sheet-closing')) {
+        sheetController.openMoreSheet();
+      }
+    });
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     if (mq.addEventListener) mq.addEventListener('change', () => applyTheme(readUiPreference(THEME_KEY) || 'auto'));
     // v53：命中快照则跳过首轮渲染（恢复节点保持同一 DOM，不闪）。v56 补版本门：

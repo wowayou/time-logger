@@ -11,6 +11,7 @@ import {
   defaultMotto,
   THEME_KEY,
   SURFACE_KEY,
+  DESKTOP_GLASS_KEY,
   normalizeSurface,
   TIMELINE_DENSITY_KEY,
   normalizeTimelineDensity,
@@ -406,8 +407,7 @@ function heroCard(totals, label, extraAux, switchable = null) {
   const parts = bucketParts(totals);
   const bar = parts.map(part => {
     // 维持段 .55 透明度（设计稿：主线/偏航为焦点，维持退到背景）。
-    const dim = part.bucket === 'maintain' ? ';opacity:0.55' : '';
-    return `<div style="flex:${part.value};background:var(${part.color})${dim}"></div>`;
+    return `<div data-b="${part.bucket}" style="flex:${part.value};--bucket:var(${part.color})"></div>`;
   }).join('');
   const aux = [
     t('hero.maintain', { dur: fmtPlainMins(totals.maintain) }),
@@ -431,6 +431,7 @@ function heroCard(totals, label, extraAux, switchable = null) {
       ${switchable && switchable.visual === 'detail' && switchable.detail
         ? `<div class="hero-visual" data-action="toggle-hero-visual">${switchable.detail}</div>`
         : `<div class="hero-bar"${switchable ? ' data-action="toggle-hero-visual"' : ''}>${bar}</div>`}
+      <div class="spectrum-key">${parts.map(part => `<span><i style="background:var(${part.color})"></i>${esc(part.label)} ${fmtPlainMins(part.value)}</span>`).join('')}</div>
       <div class="hero-aux">${aux}</div>
     </div>`;
 }
@@ -552,7 +553,7 @@ export function renderTimeline(items, opts = {}) {
   if (!allItems.length) {
     const tip = readOnly || emptyMode === 'none' ? t('timeline.emptyOtherDay')
       : emptyMode === 'plan' ? t('timeline.emptyPlan') : t('timeline.emptyToday');
-    el.innerHTML = `<div class="empty-tip">${tip}</div>`;
+    el.innerHTML = `<div class="empty-tip">${tip}</div><div class="dock-tip">${t('desktop.empty')}</div>`;
     return;
   }
   // R6（v47）：点整卡即编辑（删除在编辑 sheet 内）。卡片 div 带 data-action（click
@@ -596,7 +597,7 @@ export function renderTimeline(items, opts = {}) {
       const gapEnd = localDateTimeKey(end);
       const interactiveAttrs = readOnly ? '' : ` data-action="backfill-seg" data-kind="fill" data-ts="${esc(gapTs)}" data-end="${esc(gapEnd)}" role="button" tabindex="0" aria-label="${t('timeline.gapAria', { time: hhmm(start) })}"`;
       return `<div class="entry gap" data-b="unrecorded" data-gap-ts="${esc(gapTs)}" style="--mins:${Math.round(mins)}"${interactiveAttrs}>
-        <div class="e-time">${hhmm(start)}</div>
+        <div class="e-time" data-until="${gapTs.slice(0, 10) === gapEnd.slice(0, 10) ? hhmm(end) : '24:00'}">${hhmm(start)}</div>
         <div class="e-body">
           <div class="e-what">${t('timeline.gapWhat')}</div>
           <span class="e-tag">${t('timeline.gapTag')}</span>
@@ -639,7 +640,7 @@ export function renderTimeline(items, opts = {}) {
       ? `<button class="mini-btn" type="button" data-action="confirm-segment" data-id="${esc(e.id)}" data-end="${esc(endTs)}" aria-label="${esc(confirmText)}">${t('timeline.confirmShort')}</button>`
       : '';
     const card = `<div class="${entryClass}" data-b="${bucket}" data-id="${esc(e.id)}" style="--mins:${Math.round(mins)}"${interactiveAttrs}>
-      <div class="e-time">${startLabel}</div>
+      <div class="e-time" data-until="${end ? (segStartTs.slice(0, 10) === segEndTs.slice(0, 10) ? hhmm(end) : '24:00') : ''}">${startLabel}</div>
       <div class="e-body">
         <div class="e-what">${esc(isPlaceholder ? (activePlaceholder ? t('timeline.notLoggedYet') : t('timeline.unrecorded')) : e.what)}</div>
         ${displayTag ? `<span class="e-tag">#${esc(displayTag)}</span>` : ''}
@@ -741,7 +742,7 @@ function sheetHead({ title, cancelText, cancelAction, cancelAria, doneText = '',
 const cellChevron = '<span class="cell-chevron" aria-hidden="true">›</span>';
 
 // 与 sw.js CACHE / manifest version 同步（project_audit.py 校验）；真机核对版本用。
-export const APP_VERSION = '1.18.0';
+export const APP_VERSION = '1.19.0';
 
 function renderDeleteConfirmSheet(opts = {}) {
   const plan = opts.deletePlan || {};
@@ -824,6 +825,7 @@ function renderMoreSheet(opts = {}) {
   const themePref = readUiPreference(THEME_KEY) || 'auto';
   const themeBtn = (value, label) =>
     `<button type="button" data-action="theme" data-theme="${value}" class="${themePref === value ? 'active' : ''}" aria-pressed="${themePref === value}" aria-label="${t('theme.aria', { label })}">${label}</button>`;
+  const glass = readUiPreference(DESKTOP_GLASS_KEY) === '1';
   const surfacePref = normalizeSurface(readUiPreference(SURFACE_KEY));
   const surfaceBtn = (value, label) =>
     `<button type="button" data-action="surface" data-surface="${value}" class="${surfacePref === value ? 'active' : ''}" aria-pressed="${surfacePref === value}" aria-label="${esc(t('surface.aria', { label }))}">${esc(label)}</button>`;
@@ -856,6 +858,12 @@ function renderMoreSheet(opts = {}) {
       <div class="cell-group">
         <button class="cell-btn" type="button" data-action="open-tag-config" aria-label="${t('more.tagConfigAria')}">${t('more.tagConfig')}${cellChevron}</button>
         <button class="cell-btn" type="button" data-action="open-motto" aria-label="${t('more.mottoAria')}">${t('more.motto')}${cellChevron}</button>
+        ${opts.desktop ? `<div class="cell-row"><span>${t('desktop.layout')}</span>
+          <div class="seg theme-seg" id="desktop-seg" role="group" aria-label="${t('desktop.layout')}">
+            <button type="button" data-action="desktop" data-layout="classic" class="${glass ? '' : 'active'}" aria-pressed="${!glass}">${t('desktop.classic')}</button>
+            <button type="button" data-action="desktop" data-layout="glass" class="${glass ? 'active' : ''}" aria-pressed="${glass}">${t('desktop.glass')}</button>
+          </div>
+        </div>` : ''}
         <div class="cell-row"><span>${t('more.theme')}</span>
           <div class="seg theme-seg" id="theme-seg" role="group" aria-label="${t('more.themeAria')}">
             ${themeBtn('auto', t('theme.auto'))}${themeBtn('light', t('theme.light'))}${themeBtn('dark', t('theme.dark'))}
@@ -1259,7 +1267,7 @@ export function renderAnalyticsSheet(model) {
     </div>`;
 }
 
-export function renderFormSheet(opts) {
+export function renderFormSheet(opts = {}) {
   if (opts && opts.mode === 'help') return renderHelpSheet();
   if (opts && opts.mode === 'motto') return renderMottoSheet(opts);
   if (opts && opts.mode === 'analytics') return renderAnalyticsSheet(opts.analytics || {});
@@ -1495,10 +1503,12 @@ export function renderFormSheet(opts) {
       doneAria: saveLabel,
       doneId: saveId
     })}
+    ${opts.docked ? `<div class="dock-heading"><span>${t('form.titleLogToday')}</span><button type="button" class="mini-btn" data-action="expand-record">${t('desktop.expand')}</button></div>` : ''}
     <div class="form-sheet-body record-body">
       <div class="form-sheet-what form-lede"${hideLede ? ' hidden' : ''}>${whatText}</div>
       ${isEdit ? editBody : newBody}
-    </div>`;
+    </div>
+    ${opts.docked ? `<button class="cell-action dock-save" type="button" data-action="save-entry">${t('desktop.save')}</button>` : ''}`;
 }
 
 // v1.10.0「做了什么」联想：最多三条历史事项，点一下填入正文并选回它上次用的标签。
@@ -1563,7 +1573,7 @@ function renderHelpSheet() {
   return `
     ${sheetHead({ title: t('help.title'), cancelText: t('more.close'), cancelAction: 'close-form', cancelAria: t('help.closeAria') })}
     <div class="form-sheet-body help-body">
-      <section><h2>${t('help.startTitle')}</h2><p>${t('help.start')}</p><p>${t('help.edit')}</p><p>${t('help.migrate')}</p></section>
+      <section><h2>${t('help.startTitle')}</h2><p class="classic-start">${t('help.start')}</p><p class="glass-start">${t('desktop.help')}</p><p>${t('help.edit')}</p><p>${t('help.migrate')}</p></section>
       <div class="cell-group help-topics">
       ${faq(t('help.bucketsQ'), t('help.bucketsA'))}
       ${faq(t('help.timeQ'), t('help.timeA'))}

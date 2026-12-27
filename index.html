@@ -32,7 +32,10 @@
         const pref = localStorage.getItem('timelog.theme') || 'auto';
         if (pref === 'light' || pref === 'dark') document.documentElement.setAttribute('data-theme', pref);
         const tactile = localStorage.getItem('timelog.surface') === 'tactile';
-        if (tactile) document.documentElement.setAttribute('data-surface', 'tactile');
+        const glass = localStorage.getItem('timelog.desktopGlass') === '1'
+          && CSS.supports('selector(&:has(*))') && matchMedia('(min-width: 960px)').matches;
+        if (glass) document.documentElement.setAttribute('data-desktop', 'glass');
+        else if (tactile) document.documentElement.setAttribute('data-surface', 'tactile');
         // Resolve theme-color before paint so light-mode reloads don't flash a dark
         // status bar (the meta default is dark; applyTheme only runs after the module
         // loads). auto follows the system preference.
@@ -40,7 +43,7 @@
           ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
           : pref;
         const meta = document.getElementById('meta-theme-color');
-        if (meta) meta.setAttribute('content', effective === 'light' ? (tactile ? '#eef0f5' : '#eceef3') : '#0e0f13');
+        if (meta) meta.setAttribute('content', glass ? '#050910' : effective === 'light' ? (tactile ? '#eef0f5' : '#eceef3') : '#0e0f13');
       } catch {}
     })();
   </script>
@@ -101,6 +104,8 @@
     <a class="migration-btn" href="https://time.eigentime.org/app/" target="_blank" rel="noopener" data-i18n-aria="shell.openNewAria" aria-label="打开新地址 time.eigentime.org" data-i18n="shell.openNew">打开新地址</a>
   </div>
 </div>
+<!-- 桌面记录台与 .app 平级，表单内容永不进入启动快照。 -->
+<div class="desktop-frame">
 <div class="app">
   <div class="hdr">
     <div class="hdr-brand">
@@ -152,6 +157,7 @@
     </div>
     <div id="timeline"></div>
   </div>
+</div>
 </div>
 
 <!-- R2+FAB（v47）：入口合并为右下角悬浮「记一条」（原嵌入横条 + 切换活动）。保留

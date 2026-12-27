@@ -96,6 +96,7 @@ export function createSheetController(deps) {
   // 只留一份，超过 DRAFT_MAX_MS 不再恢复。
   let newDraft = null;
   let skipDraftCapture = false;
+  let dockContinuation = false;
   let formDefaultBucket = 'job';
   const DRAFT_MAX_MS = 60 * 60 * 1000;
   let formBucket = 'job';
@@ -159,6 +160,63 @@ export function createSheetController(deps) {
   // R1：sheet 关闭走 class 驱动过渡；未收尾前的清理函数存这里，供重入保护调用。
   let sheetCloseCleanup = null;
   let sheetDismissDrag = null;
+
+  // 记录台只改变同一份新建表单的呈现方式，不另建保存、标签或时间规则。
+  let dockSource = null;
+  function isDocked() { return dockSource !== null; }
+
+  function dockInUse() {
+    const panel = document.querySelector('#form-sheet .form-sheet-panel');
+    return panel.contains(document.activeElement) || formBucketManual || Boolean(captureNewDraft(panel));
+  }
+
+  function setDocked(sheet, panel, source) {
+    dockSource = source;
+    sheet.classList.toggle('docked', isDocked());
+    panel.setAttribute('role', isDocked() ? 'region' : 'dialog');
+    if (isDocked()) {
+      panel.setAttribute('aria-label', t('form.titleLogToday'));
+      panel.removeAttribute('aria-modal');
+    } else {
+      panel.removeAttribute('aria-label');
+      panel.setAttribute('aria-modal', 'true');
+    }
+    // 时间触发行在记录台排在标签后面，Tab 顺序也要与画面一致。
+    const timeRow = panel.querySelector('[data-role="log-time-row"]');
+    if (isDocked()) panel.querySelector('.record-body').append(timeRow);
+    else if (timeRow) panel.querySelector('#form-ts').after(timeRow);
+    (isDocked() ? document.querySelector('.desktop-frame') : document.body).append(sheet);
+  }
+
+  function expandRecord() {
+    if (!isDocked()) return;
+    const sheet = document.getElementById('form-sheet');
+    const panel = sheet.querySelector('.form-sheet-panel');
+    dockContinuation = true;
+    setDocked(sheet, panel, null);
+    sheetLastFocus = document.getElementById('add-btn');
+    lockBodyForSheet();
+    watchSheetClose(sheet);
+    trapFocus(sheet);
+    autosizeTextareas(panel);
+    panel.setAttribute('tabindex', '-1');
+    panel.focus({ preventScroll: true });
+  }
+
+  function syncDayDock(wanted) {
+    if (isDocked()) {
+      const panel = document.querySelector('#form-sheet .form-sheet-panel');
+      if (wanted && formTargetDate === todayStr()) {
+        paintPrevSegment(panel, panel.querySelector('#form-ts').value);
+        return;
+      }
+      // 缩窄或跨午夜时，输入中的表单就地转为对话框，不改日期、不丢内容。
+      if (captureNewDraft(panel) || formBucketManual) expandRecord();
+      else closeFormSheet({ restoreFocus: false });
+    } else if (wanted && !getSheetMode()) {
+      openFormSheet({ mode: 'new', docked: true });
+    }
+  }
 
   function getSheetMode() {
     const sheet = document.getElementById('form-sheet');
@@ -740,6 +798,7 @@ export function createSheetController(deps) {
     // 关了立刻重开），先把旧的立即收尾，避免它稍后的 transitionend/兜底定时器把刚
     // 打开的新内容又清空、又 hidden 掉。
     if (sheetCloseCleanup) sheetCloseCleanup();
+    if (isDocked()) closeFormSheet({ restoreFocus: false });
     const requestedMode = opts && opts.mode;
     const mode = ['edit', 'help', 'config', 'import-shift', 'more', 'delete-confirm', 'motto', 'backup', 'advanced', 'analytics'].includes(requestedMode) ? requestedMode : 'new';
     const id = opts && opts.id;
@@ -761,7 +820,7 @@ export function createSheetController(deps) {
     const entry = mode === 'edit' ? loaded.entries.find(e => e.id === id) : null;
     if (mode === 'edit' && !entry) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (!currentMode) sheetLastFocus = opener;
+    if (!currentMode) sheetLastFocus = opts.docked ? null : opener;
     if (mode === 'new') {
       deps.state.view = 'day';
       deps.persistState();
@@ -856,6 +915,8 @@ export function createSheetController(deps) {
       ? captureConfigEdits(panel) : null;
     panel.innerHTML = renderFormSheet({
       mode,
+      docked: opts.docked,
+      desktop: deps.desktopWidth.matches,
       entry,
       config,
       quotes: quoteSnapshot && quoteSnapshot.lib,
@@ -897,9 +958,10 @@ export function createSheetController(deps) {
     });
     // v43: 面板几何恒定，开合键盘不再改 sheet 尺寸；lockBodyForSheet 锁滚动 + 起初
     // 写一次 --kb 供正文 scroll-padding。
-    lockBodyForSheet();
+    if (opts.docked) setDocked(sheet, panel, { records: recordSnapshot.raw, config: configSnapshot.raw });
+    else lockBodyForSheet();
     sheet.hidden = false;
-    watchSheetClose(sheet);
+    if (!opts.docked) watchSheetClose(sheet);
     if (mode === 'backup' && window.__vvlog) {
       // P24 取证：真机开「备份与导入」时把分享按钮的自渲染状态打进 HUD——若这里报 hidden=false
       // disp=flex 而屏幕上没有，则页面外抑制实锤（cosmetic filter / VPN 过滤），代码侧已尽。
@@ -937,11 +999,12 @@ export function createSheetController(deps) {
       if (whatEl) whatEl.value = '';
       if (ctagEl) ctagEl.value = '';
       restoreNewDraft(panel);
-      deps.renderChrome();
+      if (!opts.docked) deps.renderChrome();
     }
     if (mode === 'new' || mode === 'edit') paintNoTagHint(panel);
     if (mode === 'motto') paintQuotesCount(panel, quoteSnapshot.lib);
     autosizeTextareas(panel);
+    if (opts.docked) return;
     trapFocus(sheet);
     requestAnimationFrame(() => {
       // 打开后延迟一帧聚焦面板，给读屏一个稳定的 dialog 起点；但这一帧到来前用户
@@ -993,6 +1056,7 @@ export function createSheetController(deps) {
     panel.innerHTML = '';
     delete panel.dataset.id;
     delete panel.dataset.mode;
+    deps.scheduleDayDock();
   }
 
   // R1：sheet 关闭改「class 驱动过渡 + transitionend 后置 hidden」，不再是旧版的
@@ -1059,11 +1123,15 @@ export function createSheetController(deps) {
     const mode = wasOpen ? panel.dataset.mode || '' : '';
     // 必须在清空面板（减少动效时同步）与重置表单状态之前取草稿。
     if (wasOpen && mode === 'new' && !skipDraftCapture) keepNewDraft(panel);
+    if (wasOpen && mode === 'new') dockContinuation = false;
     if (sheetTrapController) {
       sheetTrapController.abort();
       sheetTrapController = null;
     }
-    if (wasOpen) {
+    if (wasOpen && isDocked()) {
+      finishSheetClose(sheet, panel);
+      setDocked(sheet, panel, null);
+    } else if (wasOpen) {
       if (prefersReducedMotion()) finishSheetClose(sheet, panel);
       else animateSheetClose(sheet, panel);
       unlockBodyForSheet();
@@ -1289,7 +1357,7 @@ export function createSheetController(deps) {
     const ctagEl = panel ? panel.querySelector('#form-ctag') : null;
     const what = whatEl ? whatEl.value : '';
     const ctag = ctagEl ? ctagEl.value : '';
-    if (!what.trim() && !ctag.trim()) return null;
+    if (!what.trim() && !ctag.trim() && !((isDocked() || dockContinuation) && (formTag || formBucketManual))) return null;
     return {
       key: newDraftKey(),
       at: Date.now(),
@@ -1384,6 +1452,7 @@ export function createSheetController(deps) {
   // 捕获草稿（保存了就不是草稿）。计划不新增记录日，沿用不庆祝里程碑的旧收尾。
   // v1.15.1 维护者要求去掉新建撤销：这里不再给撤销横幅，撤销窗口只属于删除。
   function closeAfterNewWrite(beforeData, { plan = false } = {}) {
+    const fromDock = isDocked();
     const close = () => {
       skipDraftCapture = true;
       try {
@@ -1394,6 +1463,11 @@ export function createSheetController(deps) {
     };
     if (plan) teardownNow(() => { close(); deps.render(); });
     else closeAfterRecordWrite(close, beforeData);
+    if (fromDock) queueMicrotask(() => {
+      if (isDocked() && document.activeElement === document.body) {
+        document.getElementById('form-what').focus({ preventScroll: true });
+      }
+    });
   }
 
   // 整层关闭：丢掉二级页返回栈再关。v1.9.0 从时间分析的事项排行跳到某天时用——
@@ -2261,6 +2335,12 @@ export function createSheetController(deps) {
     if (!configSnapshot) return;
     const { data: d, raw } = snapshot;
     const timeScope = getFormWheelMount(panel) || panel;
+    // 常驻面板可能已跨越其它标签页的写入，不能按过时起点和归类直接提交。
+    if (isDocked() && (dockSource.records !== raw || dockSource.config !== configSnapshot.raw || formTargetDate !== todayStr())) {
+      openFormSheet({ mode: 'new' });
+      showInlineError(panel, t('desktop.changed'));
+      return;
+    }
     const planned = formRecordMode === 'plan';
     const checked = validateTsForMode(document.getElementById('form-ts').value, {
       planned
@@ -2546,6 +2626,7 @@ export function createSheetController(deps) {
   }
 
   function toggleStartTime(el) {
+    if (isDocked()) expandRecord();
     const panel = el.closest('.form-sheet-panel');
     if (!panel || formRecordMode === 'plan') return;
     const section = panel.querySelector('[data-role="start-time-section"]');
@@ -3542,6 +3623,10 @@ export function createSheetController(deps) {
   registerSheetDismissGesture();
 
   return {
+    isDocked,
+    dockInUse,
+    syncDayDock,
+    expandRecord,
     openForm,
     openFormSheet,
     openBackupSheet,
