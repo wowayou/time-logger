@@ -3,7 +3,9 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-21，[v1.18.0](https://github.com/wowayou/time-logger/releases/tag/v1.18.0)（可选立体质感）已正式发布，主站与旧只读站核对通过。**
+**最新状态：2026-12-27，[v1.19.0](https://github.com/wowayou/time-logger/releases/tag/v1.19.0)（可选桌面深空布局）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
+
+**此前发布：2026-12-21，[v1.18.0](https://github.com/wowayou/time-logger/releases/tag/v1.18.0)（可选立体质感）已正式发布，主站与旧只读站核对通过。**
 
 **此前发布：2026-12-17，[v1.17.0](https://github.com/wowayou/time-logger/releases/tag/v1.17.0)（单日复盘表盘）已正式发布，主站与旧只读站核对通过。**
 
@@ -22,6 +24,10 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.19.0 正式发布与两站核对（2026-12-27）**。按维护者指示发布，来源 `878a349`，正式 tag 与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.19.0) 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/52110155311)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/52110182557)（镜像 `4490057`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/52110155301) 均首轮成功。两站线上运行时与 tag 逐字节一致（各 30 项），主站 6 个静态页和旧站 43 个文档链接页与预期一致，旧站 5 个隐藏路径均返回 404。
+  - 全新 Chromium 149.0.7827.55 上下文分别开启深空，两站缓存均仅有 `timelog-v1.19.0`。主站断网重载后在记录台保存合成记录，再次断网重载仍在；缩至 959px 恢复经典入口。旧站无记录台与导入入口，在线、离线导出的完整备份除导出时间外一致，原记录不变。两站 `scripts/check_help_release.mjs` 断网重载与说明问答通过；主站首次等应用就绪和离线服务接管超过 15 秒，独立桌面检查成功，原脚本另测通过，首轮超时原因未定。
+  - 本地 Chromium / WebKit 桌面专项 **16/16**，含仅切换归类后缩窄、取消再返回的草稿恢复；全量 **1,593 通过、5 跳过、0 失败**（11.7 分钟，0 重试）。项目审计、逻辑冒烟、typecheck、两站组装单测 34 项与 `git diff --check` 通过。回环 Chromium 验证 v1.18.0 带数据升级、离线重开和离线新增后再次重载保留。
 
 - **v1.18.0 正式发布与两站核对（2026-12-21）**。按维护者明确指示发布，来源 `7d82e2e`，`main`、正式 tag 与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.18.0) 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/50815401069)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/50815468297)（镜像提交 `2ab6c28`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/50815401255) 均首轮成功。两站线上运行时各 30 项（共 60/60）与 tag 逐字节一致，主站 6 个静态页（含新增 `timelog.surface` 说明的中英文隐私政策）与源码逐字节一致，旧站 5 个隐藏路径均返回 404。两站各用全新临时 Chromium（`149.0.7827.55`）上下文跑通 `scripts/check_help_release.mjs`（版本 `1.18.0`、缓存仅有 `timelog-v1.18.0` 并接管页面、断网重载与说明问答展开返回通过）；另独立验证线上开启「更多 → 质感 → 立体」（20px 圆角生效）、主站断网重载保持立体质感、离线新增记录并二次断网重载保留，旧站新增入口隐藏、无导入入口且立体质感切换可用，全程零页面异常与 HTTP ≥400。未测真机与真实读屏。
 
@@ -176,7 +182,7 @@
 
 ## OPEN
 
-- **v1.19.0 桌面深空布局已实现并完成本地验收，未发布**。≥960px 提供可选深色玻璃日视图与右侧快捷记录台；复用现有时间、标签、草稿和保存路径，深空偏好不进备份，窄屏恢复原主题与质感。Chromium / WebKit 定向 **16/16**，含仅切换归类后缩窄窗口、取消表单再返回的草稿恢复；全量 **1,593 通过、5 跳过、0 失败**（11.7 分钟，0 重试）。项目审计、逻辑冒烟、typecheck、两站组装单测 34 项与 `git diff --check` 通过。回环 Chromium 以 v1.18.0 验证带数据升级至 v1.19.0、离线重开、离线新增后再次重载保留。未部署；真机与真实读屏待维护者验收。
+- **v1.19.0 已发布，真机与真实读屏待验**。按[手动检查第 13 项](docs/manual-checks.md)核对宽屏记录台、完整表单、窄屏回退与焦点。
 
 - **v1.17.0 已发布，真机待验**。2026-12-17 按维护者指示完成正式发布及两站核对。真机触控（色段/短段/计划点点击与滚动定位）、亮暗/小屏/系统大字、离线重开与真实读屏仍按[验收单](docs/device-acceptance.md#v1170-单日复盘表盘待真机)待验，不能由自动化或上线结果代填。
 
