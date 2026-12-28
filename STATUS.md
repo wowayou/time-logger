@@ -3,7 +3,7 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新正式发布：2026-12-28，[v1.19.2](https://github.com/wowayou/time-logger/releases/tag/v1.19.2)**（更新通道修复进度与加载重试）。主站与旧只读站已核对。**v1.19.3 是本地候选，尚未提交、推送或发布**；iPhone 真机待验。**
+**最新状态：2026-12-28，[v1.19.3](https://github.com/wowayou/time-logger/releases/tag/v1.19.3) 已正式发布。** 修复更新通道不再强制重载。[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)已核对，iPhone 真机待验。
 
 **此前发布：2026-12-27，[v1.19.1](https://github.com/wowayou/time-logger/releases/tag/v1.19.1)（深空空白日排版修正）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
 
@@ -28,6 +28,10 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.19.3 正式发布（2026-12-28）**。标签与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.19.3) 对应运行时提交 `30de337`。[主站组装](https://github.com/wowayou/time-logger/actions/runs/52320490164)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/52320575752)（镜像 `1ff741a`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/52320490071) 均首轮成功。两站各 30 个运行时清单项与发布版本逐字节一致，主站 6 个静态页与组装结果一致。两站 Chromium 断网重开及说明页通过。
+  - **线上修复复核（2026-12-29）**。全新 Chromium 上下文用合成记录分别验证两站：二次确认后各发出一次 HEAD 请求并返回 200，新离线服务接管当前页，提示恢复和 v1.19.3；页面未刷新，原记录未变，缓存各有 30 项。主站可立即录入、断网保存并重开；旧站仍只读，备份菜单可打开，断网重开原记录保留。
+  - **本地验证**。双引擎全量首轮 1,638 通过、5 跳过、1 项 Chromium 在动效用例启动时等待时间轴超时，原因未定；该项双引擎复跑 2/2，第二轮全量 1,639 通过、5 跳过、0 失败，均关闭重试。此后调整了更新横幅文案，发布版本专项复测 62/62。回环 v1.19.2 → v1.19.3 显式更新、离线重开与新增后再次重开通过。项目审计、逻辑冒烟、类型检查、34 项组装单测及差异检查通过。
 
 - **v1.19.2 正式发布与两站核对（2026-12-28）**。正式标签和 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.19.2) 对应 `f14213a`。[主站组装](https://github.com/wowayou/time-logger/actions/runs/52296755303)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/52296833880)（镜像 `c0f0131`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/52296755389) 均首轮成功。两站各 30 个运行时清单项与发布版本逐字节一致，主站 6 个静态页面与本地组装结果一致，两个站点的更新检查均返回 200 和 JavaScript 类型。
   - 全新 Chromium 149.0.7827.55 临时上下文用合成记录核对两站：手动确认后各发出一次 HEAD 请求，重载后提示「更新通道已恢复 · 当前版本 v1.19.2」，原记录未变，缓存仅有 `timelog-v1.19.2`。断网重开、说明问答和返回通过；主站离线新增并再次重载仍在，旧站新增隐藏，备份菜单可打开。
@@ -194,7 +198,7 @@
 
 ## OPEN
 
-- **v1.19.3 本地候选（2026-12-28，未发布）**。修复改为复用同 scope 注册、原地安装替代脚本：不注销、不因修复本身刷新；同版接管当前页后才提示恢复，不同版本单独由用户点「更新应用」。绑定具体 worker 候选和有限等待，复核迟到事件、其它标签页、启动无 controller、版本不符及修复期间出现待更新等边界。双引擎专项 62/62；全量零重试首轮 1,638 通过、5 跳过、1 项既有 Chromium 冷启动超时，单项零重试复跑 2/2；全量再次零重试 1,639 通过、5 跳过、0 失败。用合成数据从 v1.19.2 完成显式更新、离线重开、离线新增后再次重开并核对记录一致。项目审计、逻辑 smoke、typecheck、语法、34 项站点组装单测和差异检查通过。无 iPhone 真机或线上部署证据。
+- **v1.19.3 已发布，iPhone 真机体验待确认**。此前回环模拟复现了只显示快照却不能操作的情况，不代表已确认用户设备当时卡在哪一步。请按[手动检查 8b](docs/manual-checks.md)分别核对主屏应用与 Safari 的修复提示、当前输入保留、手动更新及断网重开；不要删除主屏应用或清除网站数据。
 
 - **v1.19.0–v1.19.1 已发布，真机与真实读屏待验**。按[手动检查第 13 项](docs/manual-checks.md)核对宽屏记录台、完整表单、窄屏回退与焦点。
 
