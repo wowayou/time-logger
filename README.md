@@ -2,9 +2,9 @@
 
 > Status: active · 已上线，可日常使用；进度与待办见 [STATUS.md](STATUS.md)
 >
-> Release: v1.19.1（桌面深空布局空白日排版修正）。发布状态见 [STATUS.md](STATUS.md)。
+> Release: v1.19.2（修复更新通道时显示进度和结果，加载中断可直接重试）。发布状态见 [STATUS.md](STATUS.md)。
 >
-> Updated: 2026-12-27
+> Updated: 2026-12-28
 >
 > Intended user: 需要记录每天时间去向并进行每日复盘的个人使用者。
 >

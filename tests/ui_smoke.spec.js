@@ -1966,6 +1966,129 @@ test('repair-update-channel cell unregisters and reloads on a confirmed click wh
   expect(await page.evaluate(() => sessionStorage.getItem('probe.unregisterCalls'))).toBe('1');
 });
 
+test('repair-update-channel rejects login pages and failed responses, then allows retry', async ({ page }) => {
+  await boot(page, 320, 'one-record', false, FIXED_NOW);
+  await openAdvancedSheet(page);
+  const btn = page.locator('#repair-update-btn');
+  const probes = [];
+  await page.route('**/sw.js?probe=*', route => {
+    probes.push(route.request().method());
+    return route.fulfill(probes.length === 1
+      ? { status: 200, contentType: 'text/html', body: 'Sign in' }
+      : { status: 503, contentType: 'application/javascript' });
+  });
+  for (let i = 1; i <= 2; i++) {
+    await btn.click();
+    await expect(btn).toContainText('再次点击确认');
+    await btn.press('Enter');
+    await expect(btn).toHaveAttribute('aria-label', /^修复更新通道：/);
+    await expect(btn).toBeEnabled();
+    await expect(page.locator('#info-toast')).toContainText('没有返回有效的更新文件');
+    expect(probes).toHaveLength(i);
+  }
+  expect(probes).toEqual(['HEAD', 'HEAD']);
+});
+
+test('repair-update-channel stops a stalled check and restores the button', async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXED_NOW) });
+  await boot(page, 375, 'one-record', false, FIXED_NOW);
+  await openAdvancedSheet(page);
+  const btn = page.locator('#repair-update-btn');
+  await page.route('**/sw.js?probe=*', () => {});
+  await btn.click();
+  await Promise.all([page.waitForRequest('**/sw.js?probe=*'), btn.click()]);
+  await expect(btn).toBeDisabled();
+  await page.clock.fastForward(10001);
+  await expect(page.locator('#info-toast')).toContainText('无法连接更新站点');
+  await expect(btn).toBeEnabled();
+  await expect(btn).toHaveAttribute('aria-label', /^修复更新通道：/);
+});
+
+for (const step of ['getRegistration', 'unregister']) {
+  test(`repair-update-channel: stalled ${step} releases the button and a late result cannot reload`, async ({ page }) => {
+    await page.clock.install({ time: new Date(FIXED_NOW) });
+    await boot(page, 375, 'one-record', false, FIXED_NOW);
+    await page.evaluate(stalled => {
+      window.__repairCalls = [];
+      const wait = new Promise(resolve => { window.__resumeRepair = resolve; });
+      const reg = { async unregister() {
+        window.__repairCalls.push('unregister');
+        if (stalled === 'unregister') await wait;
+        return true;
+      } };
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        async getRegistration() {
+          window.__repairCalls.push('getRegistration');
+          if (stalled === 'getRegistration') await wait;
+          return reg;
+        },
+        async register() { window.__repairCalls.push('register'); return reg; }
+      } });
+    }, step);
+    await openAdvancedSheet(page);
+    const btn = page.locator('#repair-update-btn');
+    await btn.click();
+    await btn.click();
+    await page.waitForFunction(key => window.__repairCalls.includes(key), step);
+    await expect(btn).toBeDisabled();
+    await page.clock.fastForward(10001);
+    await expect(btn).toBeEnabled();
+    await expect(page.locator('#info-toast')).toContainText('可以继续使用');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('#add-btn').click();
+    await page.locator('#form-what').fill('继续输入');
+    await page.evaluate(() => window.__resumeRepair());
+    await page.clock.runFor(300);
+    expect(await page.evaluate(() => window.__repairCalls)).toEqual(step === 'getRegistration'
+      ? ['getRegistration'] : ['getRegistration', 'unregister', 'register']);
+    await expect(page.locator('#form-what')).toHaveValue('继续输入');
+  });
+}
+
+test('repair-update-channel: no takeover means no success even with a stale controller', async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXED_NOW) });
+  await page.addInitScript(() => {
+    const sw = new EventTarget();
+    sw.controller = { state: 'activated' };
+    const reg = new EventTarget();
+    reg.active = { state: 'activated' };
+    reg.update = async () => {};
+    sw.ready = Promise.resolve(reg);
+    sw.register = async () => reg;
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: sw });
+  });
+  await boot(page, 375, 'one-record', false, FIXED_NOW);
+  await page.evaluate(() => history.replaceState({ timelogRepairAt: Date.now() }, ''));
+  await page.reload();
+  await expect(page.locator('#info-toast')).toContainText('正在确认更新通道');
+  await page.locator('#add-btn').click();
+  await page.locator('#form-what').fill('确认期间可正常输入');
+  await page.clock.fastForward(10001);
+  await expect(page.locator('#info-toast')).toContainText('更新通道尚未确认');
+  await expect(page.locator('#form-what')).toHaveValue('确认期间可正常输入');
+});
+
+test('repair-update-channel ignores a late response after leaving Advanced', async ({ page }) => {
+  await boot(page, 375, 'one-record', false, FIXED_NOW);
+  await openAdvancedSheet(page);
+  const btn = page.locator('#repair-update-btn');
+  const original = await btn.elementHandle();
+  let finish;
+  await page.route('**/sw.js?probe=*', route => {
+    finish = () => route.fulfill({ status: 200, contentType: 'application/javascript' });
+  });
+  await btn.click();
+  await btn.click();
+  await expect(btn).toBeDisabled();
+  await expect.poll(() => typeof finish).toBe('function');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#form-sheet-title')).toHaveText('更多');
+  await finish();
+  await expect.poll(() => original.getAttribute('aria-disabled')).toBeNull();
+  await expect(page.locator('#form-sheet-title')).toHaveText('更多');
+});
+
 test('repair-update-channel cell refuses to act while offline and never touches the registration', async ({ page }) => {
   await page.addInitScript(() => {
     window.__unregisterCalls = 0;

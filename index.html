@@ -166,6 +166,13 @@
 </div>
 <div class="list-fade" id="list-fade" aria-hidden="true" hidden></div>
 
+<!-- 修复后可能只接回了静态快照；重试按钮不能依赖尚未加载的 app.js。 -->
+<div class="update-banner" id="repair-boot" hidden>
+  <span role="status" data-i18n="shell.repairLoading"></span>
+  <span role="status" data-i18n="shell.repairSlow" hidden></span>
+  <button class="update-btn" type="button" data-i18n="shell.repairRetry" hidden></button>
+</div>
+
 <script>
   (() => {
     // SPEC-013：静态壳 i18n 引导。**必须同步、必须在 ES module 之前**——启动门闩只压
@@ -199,6 +206,9 @@
         "shell.openNewAria": "打开新地址 time.eigentime.org",
         "shell.prevAria": "上一段",
         "shell.prevTip": "切到上一段。",
+        "shell.repairLoading": "正在重新加载时间尺…",
+        "shell.repairSlow": "页面还没准备好，请检查网络。",
+        "shell.repairRetry": "重新加载",
         "shell.repoAria": "时间尺 GitHub 仓库",
         "shell.title": "时间尺",
         "shell.todayTip": "回到包含今天的当前周期。",
@@ -242,6 +252,9 @@
         "shell.openNewAria": "Open new address time.eigentime.org",
         "shell.prevAria": "Previous",
         "shell.prevTip": "Go to the previous period.",
+        "shell.repairLoading": "Reloading Eigentime…",
+        "shell.repairSlow": "Page not ready. Check your connection.",
+        "shell.repairRetry": "Reload",
         "shell.repoAria": "Eigentime GitHub repository",
         "shell.title": "Eigentime",
         "shell.todayTip": "Go back to the current period that includes today.",
@@ -300,6 +313,34 @@
     put('data-i18n-aria', (el, v) => { el.setAttribute('aria-label', v); });
     put('data-i18n-tip', (el, v) => { el.setAttribute('data-tip', v); });
     put('data-i18n-alt', (el, v) => { el.setAttribute('alt', v); });
+
+    // 只接本历史项最近两分钟内的手动修复，普通刷新不启动检查。
+    const age = Date.now() - history.state?.timelogRepairAt;
+    if (age >= 0 && age < 120000) {
+      const banner = document.getElementById('repair-boot');
+      const retry = banner.querySelector('button');
+      banner.hidden = false;
+      retry.addEventListener('click', () => {
+        // 用户等网络恢复可能已超过两分钟，新一轮仍需保留出口。
+        try { history.replaceState({ ...history.state, timelogRepairAt: Date.now() }, ''); } catch {}
+        location.reload();
+      });
+      const offerRetry = () => {
+        if (banner.hidden) return;
+        banner.querySelector('[data-i18n="shell.repairLoading"]').hidden = true;
+        banner.querySelector('[data-i18n="shell.repairSlow"]').hidden = false;
+        retry.hidden = false;
+      };
+      // 模块下载中断时不会有应用事件委托；请求挂起时也要留手动出口。
+      const onError = event => {
+        if (event.target?.matches?.('script[type="module"]')) offerRetry();
+      };
+      window.addEventListener('error', onError, true);
+      setTimeout(() => {
+        window.removeEventListener('error', onError, true);
+        offerRetry();
+      }, 8000);
+    }
   })();
 </script>
 

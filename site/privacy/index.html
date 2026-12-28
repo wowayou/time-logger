@@ -125,7 +125,7 @@
 
     <header class="doc-head">
       <h1>隐私政策</h1>
-      <p class="updated">最后更新：2026-12-27</p>
+      <p class="updated">最后更新：2026-12-28</p>
     </header>
 
     <article>
@@ -141,6 +141,7 @@
           <li>界面状态：<code>timelog.view</code>、<code>timelog.selectedDate</code>、<code>timelog.openDate</code>、<code>timelog.recordMode</code>、<code>timelog.theme</code>、<code>timelog.surface</code>、<code>timelog.desktopGlass</code>、<code>timelog.timelineDensity</code>、<code>timelog.heroVisual</code>、<code>timelog.dayDial</code>、<code>timelog.dayHeat</code>、<code>timelog.locale</code>、<code>timelog.localeMigrated.v1</code>、<code>timelog.helpSeen.v16</code>——记住你上次看的视图、日期、主题、质感、桌面布局、语言和时间轴、统计卡片的显示方式（<code>timelog.openDate</code> 与 <code>timelog.dayHeat</code> 是旧版留下的键，新版启动时删除）。</li>
           <li>诊断：<code>timelog.firstUsedDate</code>（本机首次使用日，只用于诊断，随备份导出）；<code>timelog.bootDiag.v1</code>（只有你在「高级」里开启启动诊断时才写，只含计时数字，不含记录内容）。</li>
           <li>同一标签页刷新时的画面快照：<code>sessionStorage</code> 里的 <code>timelog.bootSnapshot.v1</code>，关掉标签页即清除，不进备份。</li>
+          <li>手动修复更新通道时，当前页面的浏览历史状态（<code>history.state</code>）暂存重载时间 <code>timelogRepairAt</code>，用于显示修复进度和重试入口。两分钟内有效，页面就绪后清除，不写入网址或备份。</li>
         </ul>
         <p>你导入的备份 JSON 和文字轮播用的 .txt / .md 文件都只在本机读取，不会上传。</p>
       </section>

@@ -1946,6 +1946,9 @@
       box-shadow: var(--shadow-3);
     }
     .update-banner[hidden] { display: none; }
+    /* 大字号下给重试按钮独占一行，避免把英文提示挤到单词宽度以下。 */
+    #repair-boot { flex-wrap: wrap; justify-content: flex-end; }
+    #repair-boot span { flex-basis: 12em; }
     body:has(#add-btn:not([hidden])) .update-banner {
       bottom: calc(84px + env(safe-area-inset-bottom));
     }
@@ -2032,6 +2035,11 @@
     #info-toast {
       z-index: var(--z-notice);
       transition: opacity var(--t-base), transform var(--t-move);
+    }
+    /* 高级面板的修复按钮正好落在底部提示的位置，不能挡住提示要求的再次点击。 */
+    body:has(#repair-update-btn) #info-toast {
+      top: calc(max(env(safe-area-inset-top, 0px), var(--cross-tab-height, 0px)) + var(--sp-3));
+      bottom: auto;
     }
     @starting-style {
       #info-toast:not([hidden]) {

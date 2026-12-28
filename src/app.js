@@ -1163,8 +1163,9 @@ import {
   // 「修复更新通道」永远由用户点击触发，任何路径都不自动 unregister/reload：
   // 点一次进入「再次点击确认」武装态（4 秒后自动收回，防误触发），同一个 DOM
   // 节点上的第二次点击才真正执行——sheet 重渲染会换新节点，武装态天然失效，
-  // 不需要额外清理。在线前置检查 → sw.js 探活 → unregister → reload；
+  // 不需要额外清理。确认后由站点实测决定是否 unregister → reload；
   // localStorage 全程不被触碰。
+  const REPAIR_TIMEOUT_MS = 10000;
   let repairUpdateArmedBtn = null;
   let repairUpdateArmTimer = null;
   let repairUpdateRestAria = '';
@@ -1177,11 +1178,14 @@ import {
   }
   async function repairUpdateChannel(btn) {
     if (!btn) return;
-    if (navigator.onLine === false) {
-      showInfoToast(t('repair.needOnline'));
-      return;
-    }
     if (repairUpdateArmedBtn !== btn) {
+      // 从后台恢复后联网标志可能滞后。首次仍只提醒，不发请求；允许用户
+      // 在同一面板主动重试，仍须二次确认且通过真实网络检查。
+      if (navigator.onLine === false && !btn.dataset.offlineWarned) {
+        btn.dataset.offlineWarned = '1';
+        showInfoToast(t('repair.needOnline'));
+        return;
+      }
       repairUpdateArmedBtn = btn;
       repairUpdateRestAria = btn.getAttribute('aria-label') || repairUpdateRestAria;
       const label = btn.querySelector('[data-role="cell-label"]');
@@ -1197,38 +1201,139 @@ import {
     clearTimeout(repairUpdateArmTimer);
     repairUpdateArmedBtn = null;
     const label = btn.querySelector('[data-role="cell-label"]');
-    if (label) label.textContent = t('repair.checking');
+    const progress = message => {
+      if (label) label.textContent = message;
+      btn.setAttribute('aria-label', message);
+    };
+    progress(t('repair.checking'));
+    btn.setAttribute('aria-disabled', 'true');
+    const stillOpen = () => btn.isConnected && sheetController.getSheetMode() === 'advanced';
     try {
-      // v88：探活必须**绕开自己的 SW 缓存**。`sw.js` 在 FILES 里，而 fetch 处理器是
-      // cache-first（`caches.match(req) || fetch(req)`），所以 `fetch('sw.js')` 在
-      // 断网时照样返回 200——实测：离线下 `fetch('sw.js',{cache:'no-store'})` 得到
-      // `ok=true`，带查询串的同一请求才正确抛 TypeError（`caches.match` 默认不忽略
-      // search，故查询串必然 miss、落到真实网络）。`cache:'no-store'` 只管 HTTP 缓存，
-      // 管不到 CacheStorage。守卫失效的后果不是没提示：它会让离线用户在这里 unregister
-      // 掉 SW 再 reload，而那次 reload 已经没有离线兜底了。
-      const res = await fetch(`sw.js?probe=${Date.now()}`, { cache: 'no-store' });
-      if (!res || !res.ok) throw new Error('probe failed');
-    } catch {
-      showInfoToast(t('repair.offline'));
-      repairUpdateResetLabel(btn);
-      return;
-    }
-    // 验收补正（v64 判例：修复没生效就必须说出来，不得无声装死）。没有注册＝
-    // 没什么可注销的，reload 后会全新注册、同样达到目的，算成功；只有真的
-    // 注销失败（返回 false 或抛错）才承认失败并给出可执行的出路。
-    let unregistered = true;
-    try {
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) unregistered = (await reg.unregister()) !== false;
+      const reg = await repairStep(navigator.serviceWorker?.getRegistration?.());
+      if (!stillOpen()) return;
+      // 读取注册可能很慢，临近注销时再实测网络。
+      const failure = await checkUpdateSite();
+      if (!stillOpen()) return;
+      if (failure) {
+        showInfoToast(failure);
+        return;
       }
-    } catch { unregistered = false; }
-    if (!unregistered) {
-      showInfoToast(t('repair.failed'));
+      progress(t('repair.resetting'));
+      // 没有注册可直接重载；已有注册却注销失败时不能假装修好了。
+      if (reg) {
+        const removal = reg.unregister();
+        try {
+          if (await repairStep(removal) === false) throw new Error('unregister failed');
+        } catch (error) {
+          // 注销本身不能取消。若超时后才注销成功，要恢复注册但不能打断用户。
+          removal.then(removed => { if (removed) restoreRegistration(); }, () => {});
+          throw error;
+        }
+        if (!stillOpen()) {
+          restoreRegistration();
+          return;
+        }
+      }
+      progress(t('shell.repairLoading'));
+      await reloadAfterRepair();
+    } catch {
+      if (stillOpen()) showInfoToast(t('repair.failed'));
+    } finally {
+      btn.removeAttribute('aria-disabled');
       repairUpdateResetLabel(btn);
-      return;
     }
-    window.location.reload();
+  }
+
+  // SW 接口没有 AbortSignal。只等当前这一步，超时后迟到的结果不能继续注销或重载。
+  async function repairStep(operation) {
+    let timer;
+    try {
+      return await Promise.race([operation, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('repair timeout')), REPAIR_TIMEOUT_MS);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function restoreRegistration() {
+    try { await navigator.serviceWorker.register('sw.js'); }
+    catch { showInfoToast(t('repair.unconfirmed')); }
+  }
+
+  function clearRepairMarker() {
+    try {
+      const { timelogRepairAt, ...rest } = history.state || {};
+      if (timelogRepairAt !== undefined) history.replaceState(Object.keys(rest).length ? rest : null, '');
+    } catch {}
+  }
+
+  async function reloadAfterRepair() {
+    // 仅在当前历史项带一次时间戳，不改 URL，不碰用户记录。新文档还没能
+    // 运行 ES 模块时，由 index.html 显示进度和独立的重载入口。
+    try { history.replaceState({ ...history.state, timelogRepairAt: Date.now() }, ''); } catch {}
+    let leaving;
+    try {
+      const navigation = new Promise(resolve => { leaving = resolve; });
+      window.addEventListener('pagehide', leaving, { once: true });
+      window.location.reload();
+      await repairStep(navigation);
+    } catch {
+      // 导航连新文档都没拿到，停止挂起的请求，避免稍后打断已经恢复的录入。
+      window.stop();
+      clearRepairMarker();
+      showInfoToast(t('repair.reloadFailed'));
+      if (navigator.serviceWorker) restoreRegistration();
+    } finally {
+      window.removeEventListener('pagehide', leaving);
+    }
+  }
+
+  function finishRepairBoot() {
+    clearRepairMarker(); // 启动成功也清掉过期标记；普通启动不写历史。
+    const banner = document.getElementById('repair-boot');
+    if (!banner || banner.hidden) return;
+    banner.hidden = true;
+    // 页面可交互不等于更新通道已恢复。仅本次修复短暂等待新 worker 接管，
+    // 不阻塞表单、不自动再刷新，也不把「已恢复」说成「已是最新版」。
+    const sw = navigator.serviceWorker;
+    const deadline = performance.now() + REPAIR_TIMEOUT_MS;
+    // iOS 可能漏发 controllerchange；只检查本地状态，不重发网络请求。
+    let registration;
+    sw?.ready?.then(reg => { registration = reg; });
+    function check() {
+      if (registration?.active?.state === 'activated' && registration.active === sw.controller) {
+        showInfoToast(t('repair.restored', { version: APP_VERSION }));
+      } else if (!sw || performance.now() >= deadline) {
+        showInfoToast(t('repair.unconfirmed'));
+      } else {
+        setTimeout(check, 250);
+      }
+    }
+    showInfoToast(t('repair.verifying'));
+    check();
+  }
+
+  async function checkUpdateSite() {
+    // v88 的查询串能避开 CacheStorage 命中，但 GET 仍依赖待修的 SW 执行
+    // caches.match → fetch。本站新旧 SW 都不接管 HEAD，直接由浏览器访问站点。
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REPAIR_TIMEOUT_MS);
+    try {
+      const res = await fetch(`sw.js?probe=${Date.now()}`, {
+        method: 'HEAD', cache: 'no-store', redirect: 'error', signal: controller.signal
+      });
+      // 公共 Wi-Fi 登录页也可能返回 200；不能据此放弃原有离线能力。
+      const type = res.headers.get('content-type') || '';
+      if (res.status !== 200 || !/^(application|text)\/javascript(?:\s*;|$)/i.test(type)) {
+        return t('repair.invalidResponse');
+      }
+      return '';
+    } catch {
+      return t('repair.offline');
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // --- Actions ---
@@ -1850,6 +1955,7 @@ import {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         document.body.classList.add('app-ready');
+        finishRepairBoot();
         markBootTrace('app_ready');
         requestPersistentStorage();
         recordBootDiagnostics(Math.round(performance.now())).catch(() => {});
