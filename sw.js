@@ -14,7 +14,7 @@
 // 前缀清理正常淘汰，不需要迁移代码。
 // 前缀因此单独声明；两者一致性由 audit 断言（见 audit_service_worker）。
 const CACHE_PREFIX = 'timelog-';
-const CACHE = 'timelog-v1.19.2';
+const CACHE = 'timelog-v1.19.3';
 const FILES = [
   './',
   './index.html',
@@ -64,6 +64,8 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  // 修复时只询问刚安装的 worker 自己的版本，不能拿旧页面或其它缓存代答。
+  if (e.data?.type === 'GET_CACHE_VERSION') e.ports[0]?.postMessage(CACHE);
 });
 
 self.addEventListener('fetch', e => {

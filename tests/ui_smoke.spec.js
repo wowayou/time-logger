@@ -1893,6 +1893,8 @@ test('update click reloads when the waiting worker activates without controllerc
       if (message && message.type === 'SKIP_WAITING') {
         setTimeout(() => {
           waiting.state = 'activated';
+          registration.active = waiting;
+          registration.waiting = null;
           waiting.dispatchEvent(new Event('statechange'));
         }, 0);
       }
@@ -1915,39 +1917,108 @@ test('update click reloads when the waiting worker activates without controllerc
   await page.waitForFunction(() => document.body.classList.contains('app-ready'));
 });
 
-// SPEC-009-lite (D15 额度裁剪): a permanently-visible "修复更新通道" cell in the
-// "更多" sheet — no detection, no counter, no third banner state (that's the
-// full-scope regstration parked for "reinstate after external users appear").
-// Only two things this lite scope must prove: the online path really
-// unregisters and reloads (and only on a *second* click on the same button —
-// it must not fire on the first, arming click), and the offline path never
-// touches the registration or navigates at all.
-test('repair-update-channel cell unregisters and reloads on a confirmed click while online', async ({ page }) => {
+test('update click ignores a timed-out worker and an unrelated controller during a second attempt', async ({ page }) => {
+  await page.clock.install({ time: new Date(FIXED_NOW) });
   await page.addInitScript(() => {
-    // window globals get wiped by the reload this test expects to happen, so the
-    // unregister-call proof has to survive navigation — sessionStorage does,
-    // window globals don't (addInitScript reruns on the reload's own navigation
-    // too, which is exactly why an earlier draft of this test read 0/null
-    // forever: it was either polling a window counter the reload had reset, or
-    // clearing sessionStorage again on that very reload before checking it).
-    // Playwright gives each test a fresh, isolated storage context, so there is
-    // no stale value to clear here — the reload is the only navigation that
-    // matters and it must not wipe what it just wrote.
-    const registration = new EventTarget();
-    registration.unregister = () => {
-      try {
-        const n = Number(sessionStorage.getItem('probe.unregisterCalls') || '0') + 1;
-        sessionStorage.setItem('probe.unregisterCalls', String(n));
-      } catch {}
-      return Promise.resolve(true);
+    const sw = new EventTarget();
+    const reg = new EventTarget();
+    const candidate = () => Object.assign(new EventTarget(), { state: 'installed', postMessage() {} });
+    const first = reg.waiting = candidate();
+    sw.controller = reg.active = { state: 'activated' };
+    sw.register = async () => reg;
+    reg.update = async () => {};
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: sw });
+    window.__nextUpdate = () => {
+      const second = reg.installing = candidate();
+      reg.dispatchEvent(new Event('updatefound'));
+      reg.waiting = second;
+      reg.installing = null;
+      second.dispatchEvent(new Event('statechange'));
     };
-    const serviceWorker = new EventTarget();
-    serviceWorker.controller = {};
-    serviceWorker.register = () => Promise.resolve(registration);
-    serviceWorker.getRegistration = () => Promise.resolve(registration);
-    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: serviceWorker });
+    window.__lateActivation = () => {
+      sw.controller = reg.active = first;
+      first.state = 'activated';
+      first.dispatchEvent(new Event('statechange'));
+      sw.dispatchEvent(new Event('controllerchange'));
+    };
+    window.__activateSilently = () => {
+      sw.controller = reg.active = reg.waiting;
+      reg.waiting = null;
+      reg.active.state = 'activated';
+    };
   });
   await boot(page, 375, 'one-record', false, FIXED_NOW);
+  const update = page.locator('[data-action="update-app"]');
+  await update.click();
+  await page.clock.runFor(8001);
+  await expect(page.locator('[data-role="update-stuck"]')).toBeVisible();
+  await page.evaluate(() => { window.__stillHere = true; window.__nextUpdate(); });
+  await update.click();
+  await page.evaluate(() => window.__lateActivation());
+  await page.clock.runFor(300);
+  expect(await page.evaluate(() => window.__stillHere)).toBe(true);
+  await expect(update).toBeDisabled();
+  await page.evaluate(() => window.__activateSilently());
+  await page.waitForFunction(() => !window.__stillHere && document.body.classList.contains('app-ready'));
+});
+
+test('an uncontrolled startup reuses the existing repair registration and observes its current installation', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__registrations = 0;
+    const sw = new EventTarget();
+    const reg = new EventTarget();
+    reg.scope = new URL('./', location.href).href;
+    reg.active = { state: 'activated', scriptURL: new URL('sw.js?repair=1', location.href).href };
+    reg.installing = Object.assign(new EventTarget(), { state: 'installing', scriptURL: reg.active.scriptURL });
+    reg.update = async () => {};
+    sw.register = async () => { window.__registrations++; return reg; };
+    sw.getRegistration = async () => reg;
+    window.__completeInstall = () => {
+      sw.controller = reg.active;
+      reg.waiting = reg.installing;
+      reg.installing = null;
+      reg.waiting.state = 'installed';
+      reg.waiting.dispatchEvent(new Event('statechange'));
+    };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: sw });
+  });
+  await boot(page, 375, 'one-record', false, FIXED_NOW);
+  await page.evaluate(() => window.__completeInstall());
+  expect(await page.evaluate(() => window.__registrations)).toBe(0);
+  await expect(page.locator('#update-banner')).toBeVisible();
+});
+
+// A repair replaces the worker, not the document. It must also work when iOS
+// does not deliver controllerchange, and never unregister the offline fallback.
+test('repair-update-channel replaces the worker only after confirmation and does not reload', async ({ page }) => {
+  await boot(page, 375, 'one-record', false, FIXED_NOW);
+  const { version } = JSON.parse(await readFile('manifest.webmanifest', 'utf8'));
+  await page.evaluate(version => {
+    const previous = { state: 'activated', scriptURL: new URL('sw.js', location.href).href };
+    const reg = { active: previous, unregister() { window.__repairCalls.push('unregister'); } };
+    const sw = {
+      controller: previous,
+      async getRegistration() { return reg; },
+      async register(scriptURL) {
+        window.__repairCalls.push('register');
+        reg.waiting = {
+          scriptURL, state: 'installed',
+          postMessage({ type }, ports) {
+            window.__repairCalls.push(type);
+            if (type === 'GET_CACHE_VERSION') ports[0].postMessage(`timelog-v${version}`);
+            if (type === 'SKIP_WAITING') {
+              this.state = 'activated';
+              sw.controller = reg.active = this;
+              reg.waiting = null;
+            }
+          }
+        };
+        return reg;
+      }
+    };
+    window.__repairCalls = [];
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: sw });
+  }, version);
   await openAdvancedSheet(page);
   const btn = page.locator('#repair-update-btn');
   await expect(btn).toBeVisible();
@@ -1955,15 +2026,14 @@ test('repair-update-channel cell unregisters and reloads on a confirmed click wh
   // First click only arms the confirmation — must not unregister or reload yet.
   await btn.click();
   await expect(btn.locator('[data-role="cell-label"]')).toContainText('再次点击确认');
-  expect(await page.evaluate(() => sessionStorage.getItem('probe.unregisterCalls'))).toBeNull();
-
-  await page.evaluate(() => { window.__preReloadSentinel = true; });
+  expect(await page.evaluate(() => window.__repairCalls)).toEqual([]);
+  await expect(btn).toHaveAttribute('aria-label', /不刷新页面/);
   await btn.click();
-  // Sentinel disappearing (window state wiped) is the proof of a real reload,
-  // not just a promise resolving — same technique as the update-banner tests.
-  await page.waitForFunction(() => window.__preReloadSentinel === undefined);
-  await page.waitForFunction(() => document.body.classList.contains('app-ready'));
-  expect(await page.evaluate(() => sessionStorage.getItem('probe.unregisterCalls'))).toBe('1');
+  await expect(page.locator('#info-toast')).toContainText(`更新通道已恢复 · 当前版本 v${version}`);
+  await expect(page.locator('#info-toast')).toBeVisible();
+  await expect(btn).toBeEnabled();
+  expect(await page.evaluate(() => window.__repairCalls)).toEqual(['register', 'GET_CACHE_VERSION', 'SKIP_WAITING']);
+  expect(await page.evaluate(() => history.state?.timelogRepairAt)).toBeUndefined();
 });
 
 test('repair-update-channel rejects login pages and failed responses, then allows retry', async ({ page }) => {
@@ -2004,25 +2074,31 @@ test('repair-update-channel stops a stalled check and restores the button', asyn
   await expect(btn).toHaveAttribute('aria-label', /^修复更新通道：/);
 });
 
-for (const step of ['getRegistration', 'unregister']) {
+for (const step of ['getRegistration', 'register', 'version']) {
   test(`repair-update-channel: stalled ${step} releases the button and a late result cannot reload`, async ({ page }) => {
     await page.clock.install({ time: new Date(FIXED_NOW) });
     await boot(page, 375, 'one-record', false, FIXED_NOW);
     await page.evaluate(stalled => {
       window.__repairCalls = [];
       const wait = new Promise(resolve => { window.__resumeRepair = resolve; });
-      const reg = { async unregister() {
-        window.__repairCalls.push('unregister');
-        if (stalled === 'unregister') await wait;
-        return true;
-      } };
+      const reg = { unregister() { window.__repairCalls.push('unregister'); } };
       Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
         async getRegistration() {
           window.__repairCalls.push('getRegistration');
           if (stalled === 'getRegistration') await wait;
           return reg;
         },
-        async register() { window.__repairCalls.push('register'); return reg; }
+        async register(scriptURL) {
+          window.__repairCalls.push('register');
+          if (stalled === 'register') await wait;
+          reg.waiting = { scriptURL, state: 'installed', async postMessage({ type }, ports) {
+            if (type !== 'GET_CACHE_VERSION') { window.__repairCalls.push(type); return; }
+            window.__repairCalls.push('version');
+            await wait;
+            ports[0].postMessage('timelog-v9.9.9');
+          } };
+          return reg;
+        }
       } });
     }, step);
     await openAdvancedSheet(page);
@@ -2040,8 +2116,9 @@ for (const step of ['getRegistration', 'unregister']) {
     await page.locator('#form-what').fill('继续输入');
     await page.evaluate(() => window.__resumeRepair());
     await page.clock.runFor(300);
-    expect(await page.evaluate(() => window.__repairCalls)).toEqual(step === 'getRegistration'
-      ? ['getRegistration'] : ['getRegistration', 'unregister', 'register']);
+    const steps = ['getRegistration', 'register', 'version'];
+    expect(await page.evaluate(() => window.__repairCalls)).toEqual(steps.slice(0, steps.indexOf(step) + 1));
+    await expect(page.locator('#update-banner')).toBeHidden();
     await expect(page.locator('#form-what')).toHaveValue('继续输入');
   });
 }
@@ -2119,22 +2196,19 @@ test('repair-update-channel cell refuses to act while offline and never touches 
   expect(await page.evaluate(() => window.__preReloadSentinel)).toBe(true);
 });
 
-// 验收补正（v64 判例：修复没生效就必须说出来，不得无声装死）。unregister 返回
-// false 时旧实现照样 reload，用户看到页面刷新、卡死照旧、零反馈——正是 v64 花了
-// 一个版本根治的那种「点了没反应」。这条锁住失败路径必须给出可执行出路且不刷新。
-test('repair-update-channel admits failure instead of silently reloading when unregister fails', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__unregisterCalls = 0;
-    const registration = new EventTarget();
-    // 真实死局的形态：注册记录还在，但 unregister 被系统拒绝（返回 false）。
-    registration.unregister = () => { window.__unregisterCalls += 1; return Promise.resolve(false); };
-    const serviceWorker = new EventTarget();
-    serviceWorker.controller = {};
-    serviceWorker.register = () => Promise.resolve(registration);
-    serviceWorker.getRegistration = () => Promise.resolve(registration);
-    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: serviceWorker });
-  });
+// Returning the existing worker without actually installing a replacement is
+// not a successful repair. The old offline registration must still be usable.
+test('repair-update-channel admits failure if register returns only the previous worker', async ({ page }) => {
   await boot(page, 375, 'one-record', false, FIXED_NOW);
+  await page.evaluate(() => {
+    window.__unregisterCalls = 0;
+    const registration = { active: { state: 'activated' }, unregister() { window.__unregisterCalls += 1; } };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      controller: registration.active,
+      register: async () => registration,
+      getRegistration: async () => registration
+    } });
+  });
   await openAdvancedSheet(page);
   const btn = page.locator('#repair-update-btn');
   await expect(btn).toBeVisible();
@@ -2148,8 +2222,8 @@ test('repair-update-channel admits failure instead of silently reloading when un
 
   const toast = page.locator('#info-toast');
   await expect(toast).toBeVisible();
-  await expect(toast.locator('[data-role="info-message"]')).toContainText('完全退出应用');
-  expect(await page.evaluate(() => window.__unregisterCalls)).toBe(1);
+  await expect(toast.locator('[data-role="info-message"]')).toContainText('未能确认修复');
+  expect(await page.evaluate(() => window.__unregisterCalls)).toBe(0);
   // sentinel 还在＝没有 reload；标签与可访问名都复位，可以再试。
   expect(await page.evaluate(() => window.__preReloadSentinel)).toBe(true);
   await expect(btn.locator('[data-role="cell-label"]')).toHaveText('修复更新通道');

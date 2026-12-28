@@ -2,7 +2,7 @@
 
 > Status: active · 已上线，可日常使用；进度与待办见 [STATUS.md](STATUS.md)
 >
-> Release: v1.19.2（修复更新通道时显示进度和结果，加载中断可直接重试）。发布状态见 [STATUS.md](STATUS.md)。
+> Release: v1.19.3（修复更新通道时保留当前页面与离线服务；发现新版后由用户决定何时更新）。发布状态见 [STATUS.md](STATUS.md)。
 >
 > Updated: 2026-12-28
 >

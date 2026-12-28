@@ -3,7 +3,7 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-28，[v1.19.2](https://github.com/wowayou/time-logger/releases/tag/v1.19.2)（更新通道修复进度与加载重试）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。iPhone 真机待验。**
+**最新正式发布：2026-12-28，[v1.19.2](https://github.com/wowayou/time-logger/releases/tag/v1.19.2)**（更新通道修复进度与加载重试）。主站与旧只读站已核对。**v1.19.3 是本地候选，尚未提交、推送或发布**；iPhone 真机待验。**
 
 **此前发布：2026-12-27，[v1.19.1](https://github.com/wowayou/time-logger/releases/tag/v1.19.1)（深空空白日排版修正）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
 
@@ -194,7 +194,7 @@
 
 ## OPEN
 
-- **v1.19.2 已发布，iPhone 真机待验**。回环模拟复现了只显示快照却不能操作的情况，不代表已确认真机原因。主屏应用与 Safari 待按[手动检查 8b](docs/manual-checks.md)核对修复提示、中断重试和恢复录入。
+- **v1.19.3 本地候选（2026-12-28，未发布）**。修复改为复用同 scope 注册、原地安装替代脚本：不注销、不因修复本身刷新；同版接管当前页后才提示恢复，不同版本单独由用户点「更新应用」。绑定具体 worker 候选和有限等待，复核迟到事件、其它标签页、启动无 controller、版本不符及修复期间出现待更新等边界。双引擎专项 62/62；全量零重试首轮 1,638 通过、5 跳过、1 项既有 Chromium 冷启动超时，单项零重试复跑 2/2；全量再次零重试 1,639 通过、5 跳过、0 失败。用合成数据从 v1.19.2 完成显式更新、离线重开、离线新增后再次重开并核对记录一致。项目审计、逻辑 smoke、typecheck、语法、34 项站点组装单测和差异检查通过。无 iPhone 真机或线上部署证据。
 
 - **v1.19.0–v1.19.1 已发布，真机与真实读屏待验**。按[手动检查第 13 项](docs/manual-checks.md)核对宽屏记录台、完整表单、窄屏回退与焦点。
 

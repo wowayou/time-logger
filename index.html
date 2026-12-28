@@ -56,14 +56,16 @@
     })();
   </script>
   <script>
-    // v58 Fix A：尽早注册 Service Worker，脱离 ES module 图的加载链路。
-    // app.js 末尾原注册在慢启动时要等整张 12模块图跑完才到达；register 幂等，
-    // app.js 仍负责 updatefound/更新提示，此处只保证注册尽早发生。
+    // 及早注册，app.js 复用同一结果。controller 为空也可能已有同范围注册，
+    // 直接注册默认脚本会覆盖修复地址，甚至挤掉等待中的更新。
     (() => {
       try {
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('sw.js').catch(() => {});
-        }
+        const sw = navigator.serviceWorker;
+        if (!sw) return;
+        const scope = new URL('./', location.href).href;
+        window.__timelogSWRegistration = Promise.resolve(sw.getRegistration?.())
+          .then(reg => reg?.scope === scope ? reg : sw.register('sw.js'))
+          .catch(() => null);
       } catch {}
     })();
   </script>
@@ -214,9 +216,9 @@
         "shell.todayTip": "回到包含今天的当前周期。",
         "shell.undo": "撤销",
         "shell.updateBtn": "更新应用",
-        "shell.updateFound": "发现新版。当前数据仍保存在本机。",
-        "shell.updateStuck": "没生效？完全退出应用（Safari 关闭本站全部标签页）后重新打开即可完成更新，数据不受影响。",
-        "shell.updateTip": "刷新并加载新版应用。",
+        "shell.updateFound": "发现不同版本。当前数据仍保存在本机。",
+        "shell.updateStuck": "没生效？可以尝试完全退出应用（Safari 关闭本站全部标签页）后重新打开。已保存的记录仍在本机，请先保存正在编辑的内容。",
+        "shell.updateTip": "切换到发现的版本。",
         "shell.viewDayAria": "天视图",
         "shell.viewDayTip": "查看单日时间轴，可编辑记录。",
         "shell.viewMonthAria": "月视图",
@@ -260,9 +262,9 @@
         "shell.todayTip": "Go back to the current period that includes today.",
         "shell.undo": "Undo",
         "shell.updateBtn": "Update",
-        "shell.updateFound": "A new version is available. Your data stays on this device.",
-        "shell.updateStuck": "Did not take effect? Fully quit the app (in Safari, close every tab for this site) and reopen it to finish updating; your data is not affected.",
-        "shell.updateTip": "Refresh and load the new version.",
+        "shell.updateFound": "A different version is available. Your data stays on this device.",
+        "shell.updateStuck": "Didn’t take effect? You can try fully quitting the app (in Safari, close every tab for this site) and reopening it. Saved entries remain on this device; save anything you’re editing first.",
+        "shell.updateTip": "Reload and switch to that version.",
         "shell.viewDayAria": "Day view",
         "shell.viewDayTip": "View the single-day timeline; entries are editable.",
         "shell.viewMonthAria": "Month view",
@@ -314,7 +316,7 @@
     put('data-i18n-tip', (el, v) => { el.setAttribute('data-tip', v); });
     put('data-i18n-alt', (el, v) => { el.setAttribute('alt', v); });
 
-    // 只接本历史项最近两分钟内的手动修复，普通刷新不启动检查。
+    // 仅本历史项最近两分钟内的修复后手动更新（兼容旧版修复）显示进度。
     const age = Date.now() - history.state?.timelogRepairAt;
     if (age >= 0 && age < 120000) {
       const banner = document.getElementById('repair-boot');
@@ -415,9 +417,9 @@
 </script>
 
 <div class="update-banner" id="update-banner" hidden>
-  <span data-role="update-prompt" data-i18n="shell.updateFound">发现新版。当前数据仍保存在本机。</span>
-  <button class="update-btn" type="button" data-action="update-app" data-i18n-tip="shell.updateTip" data-tip="刷新并加载新版应用。" data-i18n-aria="shell.updateBtn" aria-label="更新应用" data-i18n="shell.updateBtn">更新应用</button>
-  <span data-role="update-stuck" hidden data-i18n="shell.updateStuck">没生效？完全退出应用（Safari 关闭本站全部标签页）后重新打开即可完成更新，数据不受影响。</span>
+  <span data-role="update-prompt" data-i18n="shell.updateFound">发现不同版本。当前数据仍保存在本机。</span>
+  <button class="update-btn" type="button" data-action="update-app" data-i18n-tip="shell.updateTip" data-tip="切换到发现的版本。" data-i18n-aria="shell.updateBtn" aria-label="更新应用" data-i18n="shell.updateBtn">更新应用</button>
+  <span data-role="update-stuck" hidden data-i18n="shell.updateStuck">没生效？可以尝试完全退出应用（Safari 关闭本站全部标签页）后重新打开。已保存的记录仍在本机，请先保存正在编辑的内容。</span>
   <button class="update-btn" type="button" data-action="dismiss-update-banner" hidden data-i18n-aria="shell.gotItAria" aria-label="知道了，稍后完全退出后重开" data-i18n="shell.gotIt">知道了</button>
 </div>
 

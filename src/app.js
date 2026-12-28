@@ -140,8 +140,6 @@ import {
   } catch {}
 
   let sheetEditId = null;
-  let pendingUpdateRegistration = null;
-  let updateReloading = false;
   let pendingDelete = null;
   let undoDeleteState = null;
   let lastIntervalSignature = '';
@@ -1104,13 +1102,12 @@ import {
   });
 
   // --- App update prompt ---
-  // C1（v64）：skipWaiting → controllerchange 在 iOS 上会整链无声失败，点击后
-  // 版本纹丝不动（2026-07-15/16 两次真机复现）。三层处理：① statechange→activated
-  // 作为第二条成功路径（controllerchange 丢了它可能还在）；② 8 秒超时兜底——两条
-  // 都没来就承认没生效，横幅换成可执行的绕法指引（完全退出后重开，waiting worker
-  // 自然激活），按钮不再无声装死；③ 指引可「知道了」收起。
+  // C1（v64）：iOS 可能漏发 controllerchange / statechange。只在用户操作后
+  // 有界等待目标 worker 的实际状态，避免旧请求迟到时替下一次操作触发重载。
   const UPDATE_APPLY_TIMEOUT_MS = 8000;
-  let updateApplyTimer = null;
+  let observedRegistration = null;
+  let pendingUpdate = null;
+  let applyingUpdate = false;
   function setUpdateBannerStuck(stuck) {
     const banner = document.getElementById('update-banner');
     if (!banner) return;
@@ -1123,49 +1120,61 @@ import {
     if (stuckMsg) stuckMsg.hidden = !stuck;
     if (dismissBtn) dismissBtn.hidden = !stuck;
   }
-  function showUpdatePrompt(registration) {
-    pendingUpdateRegistration = registration;
+  function showUpdatePrompt(reg, worker, repairVersion = null) {
+    pendingUpdate = { reg, worker, repairVersion };
     setUpdateBannerStuck(false);
-    const banner = document.getElementById('update-banner');
-    if (banner) banner.hidden = false;
+    document.getElementById('update-banner').hidden = false;
   }
-  function clearUpdateApplyTimer() {
-    if (updateApplyTimer === null) return;
-    clearTimeout(updateApplyTimer);
-    updateApplyTimer = null;
+  function clearUpdatePrompt() {
+    pendingUpdate = null;
+    document.getElementById('update-banner').hidden = true;
   }
-  function applyUpdate() {
-    const worker = pendingUpdateRegistration && pendingUpdateRegistration.waiting;
-    if (!worker) {
-      window.location.reload();
+  async function considerUpdate() {
+    const reg = observedRegistration;
+    const controller = navigator.serviceWorker?.controller;
+    if (!reg || !controller || applyingUpdate || repairInProgress) return;
+    const worker = reg.waiting;
+    if (pendingUpdate?.reg === reg && (pendingUpdate.worker === reg.active
+      || (pendingUpdate.worker !== worker && pendingUpdate.worker !== reg.active))) clearUpdatePrompt();
+    if (!worker || worker === pendingUpdate?.worker) return;
+    // 另一个标签页原地修复时，脚本地址变了，同版也会短暂进入 waiting。
+    if (worker.scriptURL && worker.scriptURL !== controller.scriptURL) {
+      const version = await workerCacheVersion(worker).catch(() => null);
+      if (!version || version === `timelog-v${APP_VERSION}` || reg.waiting !== worker) return;
+      if (applyingUpdate || repairInProgress || pendingUpdate?.worker === worker) return;
+    }
+    showUpdatePrompt(reg, worker);
+  }
+  async function applyUpdate(btn) {
+    if (applyingUpdate || repairInProgress || !pendingUpdate) return;
+    const { reg, worker, repairVersion } = pendingUpdate;
+    // 不把旧横幅上的确认转交给另一个候选；其他标签页已经激活了目标时可手动重载。
+    if (worker !== reg.waiting && worker !== reg.active) {
+      clearUpdatePrompt();
+      considerUpdate();
       return;
     }
-    updateReloading = true;
-    clearUpdateApplyTimer();
-    if (typeof worker.addEventListener === 'function') {
-      worker.addEventListener('statechange', () => {
-        if (worker.state === 'activated' && updateReloading) {
-          clearUpdateApplyTimer();
-          window.location.reload();
-        }
-      });
-    }
-    updateApplyTimer = setTimeout(() => {
-      updateApplyTimer = null;
-      updateReloading = false;
+    applyingUpdate = true;
+    btn.disabled = true;
+    try {
+      if (reg.waiting === worker) worker.postMessage({ type: 'SKIP_WAITING' });
+      await waitForWorker(worker, () => worker.state === 'activated' && reg.active === worker, UPDATE_APPLY_TIMEOUT_MS);
+      await reloadForUpdate(repairVersion);
+    } catch {
       setUpdateBannerStuck(true);
-    }, UPDATE_APPLY_TIMEOUT_MS);
-    worker.postMessage({ type: 'SKIP_WAITING' });
+    } finally {
+      btn.disabled = false;
+      applyingUpdate = false;
+      considerUpdate();
+    }
   }
 
   // SPEC-009-lite（D15 额度裁剪：只做「更多」里的常驻手动出口，不做检测/计数器/
   // 横幅第三态——那部分登记为「出现外部用户后重启」，见 SPEC-009 文末）。
-  // 「修复更新通道」永远由用户点击触发，任何路径都不自动 unregister/reload：
-  // 点一次进入「再次点击确认」武装态（4 秒后自动收回，防误触发），同一个 DOM
-  // 节点上的第二次点击才真正执行——sheet 重渲染会换新节点，武装态天然失效，
-  // 不需要额外清理。确认后由站点实测决定是否 unregister → reload；
-  // localStorage 全程不被触碰。
+  // 同一按钮 4 秒内二次确认。修复不注销、不导航：旧版在 iPhone 上可能停在
+  // reload() 前后的旧画面，连等待 pagehide 的超时回调也未必能执行。
   const REPAIR_TIMEOUT_MS = 10000;
+  let repairInProgress = false;
   let repairUpdateArmedBtn = null;
   let repairUpdateArmTimer = null;
   let repairUpdateRestAria = '';
@@ -1178,6 +1187,10 @@ import {
   }
   async function repairUpdateChannel(btn) {
     if (!btn) return;
+    if (repairInProgress || applyingUpdate) {
+      showInfoToast(t('repair.busy'));
+      return;
+    }
     if (repairUpdateArmedBtn !== btn) {
       // 从后台恢复后联网标志可能滞后。首次仍只提醒，不发请求；允许用户
       // 在同一面板主动重试，仍须二次确认且通过真实网络检查。
@@ -1205,13 +1218,11 @@ import {
       if (label) label.textContent = message;
       btn.setAttribute('aria-label', message);
     };
+    repairInProgress = true;
     progress(t('repair.checking'));
     btn.setAttribute('aria-disabled', 'true');
     const stillOpen = () => btn.isConnected && sheetController.getSheetMode() === 'advanced';
     try {
-      const reg = await repairStep(navigator.serviceWorker?.getRegistration?.());
-      if (!stillOpen()) return;
-      // 读取注册可能很慢，临近注销时再实测网络。
       const failure = await checkUpdateSite();
       if (!stillOpen()) return;
       if (failure) {
@@ -1219,32 +1230,45 @@ import {
         return;
       }
       progress(t('repair.resetting'));
-      // 没有注册可直接重载；已有注册却注销失败时不能假装修好了。
-      if (reg) {
-        const removal = reg.unregister();
-        try {
-          if (await repairStep(removal) === false) throw new Error('unregister failed');
-        } catch (error) {
-          // 注销本身不能取消。若超时后才注销成功，要恢复注册但不能打断用户。
-          removal.then(removed => { if (removed) restoreRegistration(); }, () => {});
-          throw error;
-        }
-        if (!stillOpen()) {
-          restoreRegistration();
-          return;
-        }
+      const sw = navigator.serviceWorker;
+      const registration = await repairStep(sw.getRegistration());
+      if (!stillOpen()) return;
+      const current = registration?.scope && registration.scope !== new URL('./', location.href).href ? null : registration;
+      // 同 scope 更换脚本 URL 强制重新安装，旧服务一直保留到新服务可用。
+      // 两个固定地址交替，不用时间戳；正常启动沿用已有注册，不切回旧地址。
+      const previous = current?.active;
+      const alternate = new URL('sw.js?repair=1', location.href).href;
+      const script = previous?.scriptURL === alternate ? new URL('sw.js', location.href).href : alternate;
+      // 已有安装中或等待中的更新时先核实它，避免另一次注册挤掉已下载的新版。
+      const reg = current?.installing || current?.waiting ? current
+        : await repairStep(sw.register(script, { updateViaCache: 'none' }));
+      const worker = reg.installing || reg.waiting || reg.active;
+      if (!worker || worker === previous) throw new Error('no replacement');
+      await waitForWorker(worker, () => reg.waiting === worker || reg.active === worker);
+      const version = await workerCacheVersion(worker);
+      if (reg.waiting !== worker && reg.active !== worker) throw new Error('superseded');
+      if (version !== `timelog-v${APP_VERSION}`) {
+        // 用户只确认了修复。不同版本须另点「更新应用」，不能替用户刷新。
+        showUpdatePrompt(reg, worker, version);
+        if (stillOpen()) sheetController.closeAllForms();
+        return;
       }
-      progress(t('shell.repairLoading'));
-      await reloadAfterRepair();
+      // 一旦开始安装，同版可在后台完成接管。关闭面板不触发导航，也不重绘当前表单。
+      if (reg.waiting === worker) worker.postMessage({ type: 'SKIP_WAITING' });
+      await waitForWorker(worker, () => reg.active === worker && worker.state === 'activated' && sw.controller === worker);
+      if (pendingUpdate?.reg === reg && pendingUpdate.worker !== reg.waiting) clearUpdatePrompt();
+      if (stillOpen()) showInfoToast(t('repair.restored', { version: APP_VERSION }));
     } catch {
       if (stillOpen()) showInfoToast(t('repair.failed'));
     } finally {
+      repairInProgress = false;
       btn.removeAttribute('aria-disabled');
       repairUpdateResetLabel(btn);
+      considerUpdate(); // 探测期间普通更新可能已经进入 waiting，失败或退出也不能漏报。
     }
   }
 
-  // SW 接口没有 AbortSignal。只等当前这一步，超时后迟到的结果不能继续注销或重载。
+  // SW 接口没有 AbortSignal。超时后不再推进本次操作。
   async function repairStep(operation) {
     let timer;
     try {
@@ -1256,22 +1280,42 @@ import {
     }
   }
 
-  async function restoreRegistration() {
-    try { await navigator.serviceWorker.register('sw.js'); }
-    catch { showInfoToast(t('repair.unconfirmed')); }
+  async function waitForWorker(worker, ready, timeout = REPAIR_TIMEOUT_MS) {
+    // 只读本地状态，不重复发网络请求。后台恢复时先检查时限再考虑下一步。
+    const deadline = performance.now() + timeout;
+    while (performance.now() < deadline && worker.state !== 'redundant') {
+      if (ready()) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('worker not ready');
+  }
+
+  async function workerCacheVersion(worker) {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const reply = new Promise(resolve => { port1.onmessage = event => resolve(event.data); });
+      worker.postMessage({ type: 'GET_CACHE_VERSION' }, [port2]);
+      const version = await repairStep(reply);
+      if (typeof version !== 'string' || !/^timelog-v\d+\.\d+\.\d+$/.test(version)) throw new Error('missing version');
+      return version;
+    } finally {
+      port1.close();
+      port2.close();
+    }
   }
 
   function clearRepairMarker() {
     try {
-      const { timelogRepairAt, ...rest } = history.state || {};
-      if (timelogRepairAt !== undefined) history.replaceState(Object.keys(rest).length ? rest : null, '');
+      const { timelogRepairAt, timelogRepairVersion, ...rest } = history.state || {};
+      if (timelogRepairAt !== undefined || timelogRepairVersion !== undefined) history.replaceState(Object.keys(rest).length ? rest : null, '');
     } catch {}
   }
 
-  async function reloadAfterRepair() {
-    // 仅在当前历史项带一次时间戳，不改 URL，不碰用户记录。新文档还没能
-    // 运行 ES 模块时，由 index.html 显示进度和独立的重载入口。
-    try { history.replaceState({ ...history.state, timelogRepairAt: Date.now() }, ''); } catch {}
+  async function reloadForUpdate(repairVersion) {
+    // 仅修复后另点「更新应用」才带一次目标版本和时间。不改 URL，不碰用户记录。
+    if (repairVersion) {
+      try { history.replaceState({ ...history.state, timelogRepairAt: Date.now(), timelogRepairVersion: repairVersion }, ''); } catch {}
+    }
     let leaving;
     try {
       const navigation = new Promise(resolve => { leaving = resolve; });
@@ -1283,35 +1327,31 @@ import {
       window.stop();
       clearRepairMarker();
       showInfoToast(t('repair.reloadFailed'));
-      if (navigator.serviceWorker) restoreRegistration();
     } finally {
       window.removeEventListener('pagehide', leaving);
     }
   }
 
-  function finishRepairBoot() {
+  async function finishRepairBoot() {
+    const target = history.state?.timelogRepairVersion;
     clearRepairMarker(); // 启动成功也清掉过期标记；普通启动不写历史。
     const banner = document.getElementById('repair-boot');
     if (!banner || banner.hidden) return;
     banner.hidden = true;
-    // 页面可交互不等于更新通道已恢复。仅本次修复短暂等待新 worker 接管，
-    // 不阻塞表单、不自动再刷新，也不把「已恢复」说成「已是最新版」。
+    // 同时核对页面、已接管的服务和本次确认的目标；兼容旧版只有时间戳的标记。
     const sw = navigator.serviceWorker;
-    const deadline = performance.now() + REPAIR_TIMEOUT_MS;
-    // iOS 可能漏发 controllerchange；只检查本地状态，不重发网络请求。
-    let registration;
-    sw?.ready?.then(reg => { registration = reg; });
-    function check() {
-      if (registration?.active?.state === 'activated' && registration.active === sw.controller) {
-        showInfoToast(t('repair.restored', { version: APP_VERSION }));
-      } else if (!sw || performance.now() >= deadline) {
-        showInfoToast(t('repair.unconfirmed'));
-      } else {
-        setTimeout(check, 250);
-      }
-    }
     showInfoToast(t('repair.verifying'));
-    check();
+    try {
+      const version = `timelog-v${APP_VERSION}`;
+      if (target && target !== version) throw new Error('stale page');
+      const reg = await repairStep(sw.ready);
+      const worker = reg.active;
+      await waitForWorker(worker, () => worker.state === 'activated' && sw.controller === worker);
+      if (await workerCacheVersion(worker) !== version || reg.active !== worker || sw.controller !== worker) throw new Error('version mismatch');
+      showInfoToast(t('repair.restored', { version: APP_VERSION }));
+    } catch {
+      showInfoToast(t('repair.unconfirmed'));
+    }
   }
 
   async function checkUpdateSite() {
@@ -1456,7 +1496,7 @@ import {
       if (action === 'toggle-boot-diag') toggleBootDiag();
       if (action === 'copy-boot-diag') ioActions.copyBootDiagnostics();
       if (action === 'repair-update-channel') repairUpdateChannel(el);
-      if (action === 'update-app') applyUpdate();
+      if (action === 'update-app') applyUpdate(el);
       if (action === 'dismiss-update-banner') {
         const banner = document.getElementById('update-banner');
         if (banner) banner.hidden = true;
@@ -1688,45 +1728,33 @@ import {
   }
 
   // --- Register SW ---
-  function registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (updateReloading) {
-        clearUpdateApplyTimer();
-        window.location.reload();
-      }
+  async function registerServiceWorker() {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    // 与 head 共享首次注册，避免第二次注册挤掉修复脚本或已下载的更新。
+    const reg = await window.__timelogSWRegistration;
+    if (!reg) return;
+    observedRegistration = reg;
+    const watchInstall = () => {
+      const worker = reg.installing;
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed') considerUpdate();
+      });
+    };
+    reg.addEventListener('updatefound', watchInstall);
+    sw.addEventListener('controllerchange', considerUpdate);
+    watchInstall(); // updatefound 可能早于 app.js 的加载。
+    considerUpdate();
+    // 冷启动和回前台主动复查。离线时跳过，避免 iOS 弹出飞行模式系统提示。
+    const checkForUpdate = () => {
+      if (navigator.onLine === false) return;
+      reg.update().then(considerUpdate, considerUpdate);
+    };
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
     });
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      // 新 worker 进入 waiting 后始终提示，由用户点击后才 skipWaiting + reload。
-      // 不在空闲态静默重载：用户需要看见版本边界，也避免刷新造成视觉闪烁。
-      const consider = () => {
-        if (updateReloading) return;
-        if (!reg.waiting || !navigator.serviceWorker.controller) return;
-        showUpdatePrompt(reg);
-      };
-      consider();
-      reg.addEventListener('updatefound', () => {
-        const worker = reg.installing;
-        if (!worker) return;
-        worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) consider();
-        });
-      });
-      // 主动、及时地复查新版本——iOS Safari（尤其 standalone PWA）不会主动/及时
-      // 复查 sw.js。每次冷启动 + 每次切回前台都强制 update()，让新版尽快到达。
-      // SPEC-006 A：飞行模式下 reg.update() 的网络请求会触发 iOS 系统弹窗（"打开
-      // 飞行模式或使用 Wi-Fi"），离线时跳过——恢复在线后下一次前台事件照常检查，
-      // 不需要补偿逻辑。诚实边界：WebKit 自身按导航节奏的 SW 复查不受 JS 控制，
-      // 极偶发的系统提示仍可能出现；这里消除的是每次进入必弹的主要来源。
-      const checkForUpdate = () => {
-        if (navigator.onLine === false) return;
-        reg.update().catch(() => {});
-      };
-      checkForUpdate();
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkForUpdate();
-      });
-    }).catch(() => {});
   }
 
   // --- Init ---
