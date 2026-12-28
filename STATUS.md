@@ -3,7 +3,9 @@
 > DONE＝已落地且有验证记录；OPEN＝仍需处理或确认；BLOCKED＝缺维护者侧资源。
 > 维护规范见 [CLAUDE.md](CLAUDE.md)，交接须知见 [docs/HANDOFF.md](docs/HANDOFF.md)。本页只留当前结果与未闭合事项，版本细节由 CHANGELOG 保存。
 
-**最新状态：2026-12-27，[v1.19.1](https://github.com/wowayou/time-logger/releases/tag/v1.19.1)（深空空白日排版修正）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
+**最新状态：2026-12-28，[v1.19.2](https://github.com/wowayou/time-logger/releases/tag/v1.19.2)（更新通道修复进度与加载重试）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。iPhone 真机待验。**
+
+**此前发布：2026-12-27，[v1.19.1](https://github.com/wowayou/time-logger/releases/tag/v1.19.1)（深空空白日排版修正）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
 
 **此前发布：2026-12-27，[v1.19.0](https://github.com/wowayou/time-logger/releases/tag/v1.19.0)（可选桌面深空布局）已正式发布，[主站](https://time.eigentime.org/app/)与[旧只读站](https://wowayou.github.io/time-logger/)核对通过。**
 
@@ -26,6 +28,10 @@
 **发布更新：2026-11-26。Web [v1.15.3](https://github.com/wowayou/time-logger/releases/tag/v1.15.3) 已发布，两站已核对；不含 #45。此前 2026-11-24，Web v1.15.1 已正式发布（tag [v1.15.1](https://github.com/wowayou/time-logger/releases/tag/v1.15.1)，来源 `3b9a4b7`；去掉新建记录的撤销）；同日稍早 Web v1.15.0 已正式发布（tag [v1.15.0](https://github.com/wowayou/time-logger/releases/tag/v1.15.0)，来源 `792bf6f`；新建草稿不丢、保存可撤销、未选标签提示、tooltip 贴边不出界）；同日稍早 Web v1.14.0 已正式发布（tag [v1.14.0](https://github.com/wowayou/time-logger/releases/tag/v1.14.0)，来源 `89b3781`；正文自动选标签 + 连点防穿透）；此前 2026-11-19 Web v1.13.0 已正式发布（tag [v1.13.0](https://github.com/wowayou/time-logger/releases/tag/v1.13.0)，来源 `f9c27d1`；隐私政策同批上线）；此前 v1.12.0（`2f3f832`）已发布；此前 v1.11.0（来源 `9c92743`）已发布；此前 v1.10.0 已正式发布（v1.9.0 先行发布），两站均已部署；tag / Release 为 [v1.9.0](https://github.com/wowayou/time-logger/releases/tag/v1.9.0)（来源 `db62a94`）与 [v1.10.0](https://github.com/wowayou/time-logger/releases/tag/v1.10.0)（来源 `d366841`）。两站运行时与 tag 逐字节一致；两站线上 SW 接管核对通过。真机待验。**
 
 ## DONE
+
+- **v1.19.2 正式发布与两站核对（2026-12-28）**。正式标签和 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.19.2) 对应 `f14213a`。[主站组装](https://github.com/wowayou/time-logger/actions/runs/52296755303)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/52296833880)（镜像 `c0f0131`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/52296755389) 均首轮成功。两站各 30 个运行时清单项与发布版本逐字节一致，主站 6 个静态页面与本地组装结果一致，两个站点的更新检查均返回 200 和 JavaScript 类型。
+  - 全新 Chromium 149.0.7827.55 临时上下文用合成记录核对两站：手动确认后各发出一次 HEAD 请求，重载后提示「更新通道已恢复 · 当前版本 v1.19.2」，原记录未变，缓存仅有 `timelog-v1.19.2`。断网重开、说明问答和返回通过；主站离线新增并再次重载仍在，旧站新增隐藏，备份菜单可打开。
+  - 隔离双引擎全量 1,623 通过、5 跳过、0 失败、0 重试（12.5 分钟）。其后只针对重试横幅调整大字号换行，最终定向 46/46；回环 `/app/` 中英触控模拟 16 组重试后可立即输入，32 组常规与放大提示布局通过。审计、逻辑冒烟、类型检查、两站组装单测 34 项、v1.19.1 升级与离线重开和写入通过。WebKit 断网模拟连缓存导航也拦截，重开改用站点全返回 503 验证。
 
 - **v1.19.1 正式发布与两站核对（2026-12-27）**。按维护者指示发布，来源 `ed0bd4c`，正式 tag 与 [GitHub Release](https://github.com/wowayou/time-logger/releases/tag/v1.19.1) 已同步。[主站组装](https://github.com/wowayou/time-logger/actions/runs/52116605334)、[镜像 Pages](https://github.com/wowayou/time-logger-site/actions/runs/52116631438)（镜像 `265b2ff`）、[旧站 Pages](https://github.com/wowayou/time-logger/actions/runs/52116605347) 均首轮成功。两站运行时与 tag 逐字节一致（各 30 项），主站 6 个静态页、旧站 43 个文档兼容页与预期一致，旧站 5 个隐藏路径均返回 404。
   - 全新 Chromium 149.0.7827.55 上下文用合成数据核对：主站 1536×695、125% 的历史空白日截图与本地修复预览逐字节一致。日期与返回同行，新增按钮位于面板内，补记写入所选日期，回到今天恢复记录台，离线保存与再次断网重载通过。旧站只读，在线与离线导出除导出时间外一致，原记录未变。两站缓存均仅有 `timelog-v1.19.1`，断网重载与说明问答通过。
@@ -188,8 +194,7 @@
 
 ## OPEN
 
-- **v1.19.2 手动修复更新通道（2026-12-28，候选版，未发布）**。修复时显示进度，重新加载后确认离线服务接管才提示恢复和当前版本。回环站点模拟导航卡住、主程序下载失败和延迟，验证原页能恢复操作，只有快照时也可点「重新加载」，迟到的注销结果不打断输入。两站现有 `sw.js?probe=…` 的 HEAD 响应正常，不代表已确认 iPhone 故障原因。主屏应用与 Safari 待按[手动检查 8b](docs/manual-checks.md)核对。
-  - 隔离双引擎全量 1,623 通过、5 跳过、0 失败、0 重试（12.5 分钟）。其后只针对重试横幅调整大字号换行，最终定向 46/46；回环 `/app/` 中英触控模拟 16 组重试后可立即输入，32 组常规与放大提示布局通过。审计、逻辑冒烟、类型检查、两站组装单测 34 项、v1.19.1 升级与离线重开和写入通过。WebKit 断网模拟连缓存导航也拦截，重开改用站点全返回 503 验证。
+- **v1.19.2 已发布，iPhone 真机待验**。回环模拟复现了只显示快照却不能操作的情况，不代表已确认真机原因。主屏应用与 Safari 待按[手动检查 8b](docs/manual-checks.md)核对修复提示、中断重试和恢复录入。
 
 - **v1.19.0–v1.19.1 已发布，真机与真实读屏待验**。按[手动检查第 13 项](docs/manual-checks.md)核对宽屏记录台、完整表单、窄屏回退与焦点。
 
